@@ -9,7 +9,8 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from fastapi import APIRouter, Depends
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, status
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from pydantic import BaseModel, Field
 
@@ -172,3 +173,71 @@ async def get_dashboard_summary(
         applications_count=apps_count,
         saved_jobs_count=saved_count,
     )
+
+
+class NotificationItemOut(BaseModel):
+    id: str
+    title: str
+    message: str = ""
+    category: str = "opportunity"
+    opportunity_id: Optional[str] = None
+    is_read: bool = False
+    created_at: str = ""
+
+
+class NotificationsListOut(BaseModel):
+    unread_count: int = 0
+    items: List[NotificationItemOut] = Field(default_factory=list)
+
+
+@router.get("/notifications", response_model=NotificationsListOut)
+async def get_student_notifications(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    user_id = str(current_user["_id"])
+    raw_items = [
+        n async for n in db.notifications.find({"user_id": user_id}).sort("created_at", -1).limit(30)
+    ]
+    out: List[NotificationItemOut] = []
+    unread = 0
+    for n in raw_items:
+        is_rd = bool(n.get("is_read", False))
+        if not is_rd:
+            unread += 1
+        ca = n.get("created_at")
+        out.append(
+            NotificationItemOut(
+                id=str(n["_id"]),
+                title=str(n.get("title") or "Notification"),
+                message=str(n.get("message") or ""),
+                category=str(n.get("category") or "opportunity"),
+                opportunity_id=str(n["opportunity_id"]) if n.get("opportunity_id") else None,
+                is_read=is_rd,
+                created_at=ca.isoformat() if hasattr(ca, "isoformat") else str(ca or ""),
+            )
+        )
+    return NotificationsListOut(unread_count=unread, items=out)
+
+
+@router.patch("/notifications/{notification_id}/read", status_code=status.HTTP_200_OK)
+async def mark_student_notification_read(
+    notification_id: str,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    user_id = str(current_user["_id"])
+    try:
+        oid = ObjectId(notification_id)
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid notification ID.")
+    res = await db.notifications.update_one(
+        {"_id": oid, "user_id": user_id},
+        {"$set": {"is_read": True}},
+    )
+    if getattr(res, "matched_count", 0) == 0:
+        # InMemoryCollection fallback check
+        existing = await db.notifications.find_one({"_id": oid, "user_id": user_id})
+        if not existing:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Notification not found.")
+    return {"id": notification_id, "is_read": True}

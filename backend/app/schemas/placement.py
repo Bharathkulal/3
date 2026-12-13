@@ -50,6 +50,46 @@ CompanyCollaborationStatusLiteral = Literal[
     "Inactive",
 ]
 
+OPPORTUNITY_STATUS_VALUES: Tuple[str, ...] = (
+    "Draft",
+    "Published",
+    "Applications Open",
+    "Applications Paused",
+    "Deadline Passed",
+    "Closed",
+    "Archived",
+)
+
+OpportunityStatusLiteral = Literal[
+    "Draft",
+    "Published",
+    "Applications Open",
+    "Applications Paused",
+    "Deadline Passed",
+    "Closed",
+    "Archived",
+]
+
+APPLICATION_STATUS_VALUES: Tuple[str, ...] = (
+    "Applied",
+    "Under Review",
+    "Shortlisted",
+    "Interview Scheduled",
+    "Selected",
+    "Rejected",
+    "Withdrawn",
+)
+
+OpportunityApplicationStatusLiteral = Literal[
+    "Applied",
+    "Under Review",
+    "Shortlisted",
+    "Interview Scheduled",
+    "Selected",
+    "Rejected",
+    "Withdrawn",
+]
+
 
 class PreviousYearComparison(BaseModel):
     previous_academic_year: str
@@ -555,3 +595,207 @@ class CompanyJobCreatePayload(BaseModel):
     description: str = Field(default="", max_length=4000)
     skills_required: List[str] = Field(default_factory=list)
     vacancies: int = Field(default=1, ge=1, le=5000)
+
+
+# ── Placement Job & Internship Opportunity Management Schemas ─────────────────
+
+
+class OpportunityCreatePayload(BaseModel):
+    opportunity_type: Literal["job", "internship"] = "job"
+    title: str = Field(..., min_length=2, max_length=180)
+    company_id: str = Field(..., min_length=1, max_length=80)
+    description: str = Field(default="", max_length=8000)
+    job_category: str = Field(default="", max_length=120)
+    skills_required: List[str] = Field(default_factory=list)
+    soft_skills_required: List[str] = Field(default_factory=list)
+    required_qualifications: str = Field(default="", max_length=500)
+    eligible_departments: List[str] = Field(default_factory=list)
+    min_cgpa: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    max_backlogs: Optional[int] = Field(default=None, ge=0, le=50)
+    graduation_year: str = Field(default="", max_length=20)
+    location: str = Field(default="", max_length=180)
+    work_mode: Literal["Remote", "Hybrid", "On-site"] = "On-site"
+    employment_type: Literal["Full-Time", "Part-Time", "Contract", "Internship"] = "Full-Time"
+    salary: str = Field(default="", max_length=120)
+    application_deadline: str = Field(default="", max_length=40)
+    vacancies: int = Field(default=1, ge=1, le=5000)
+    selection_process: str = Field(default="", max_length=1000)
+    additional_requirements: str = Field(default="", max_length=2000)
+    # Internship-specific fields
+    duration: str = Field(default="", max_length=80)
+    stipend: str = Field(default="", max_length=120)
+    start_date: str = Field(default="", max_length=40)
+    ppo_possible: bool = False
+    opportunity_status: OpportunityStatusLiteral = "Draft"
+
+
+class OpportunityUpdatePayload(BaseModel):
+    opportunity_type: Optional[Literal["job", "internship"]] = None
+    title: Optional[str] = Field(default=None, min_length=2, max_length=180)
+    company_id: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    description: Optional[str] = Field(default=None, max_length=8000)
+    job_category: Optional[str] = Field(default=None, max_length=120)
+    skills_required: Optional[List[str]] = None
+    soft_skills_required: Optional[List[str]] = None
+    required_qualifications: Optional[str] = Field(default=None, max_length=500)
+    eligible_departments: Optional[List[str]] = None
+    min_cgpa: Optional[float] = Field(default=None, ge=0.0, le=10.0)
+    max_backlogs: Optional[int] = Field(default=None, ge=0, le=50)
+    graduation_year: Optional[str] = Field(default=None, max_length=20)
+    location: Optional[str] = Field(default=None, max_length=180)
+    work_mode: Optional[Literal["Remote", "Hybrid", "On-site"]] = None
+    employment_type: Optional[Literal["Full-Time", "Part-Time", "Contract", "Internship"]] = None
+    salary: Optional[str] = Field(default=None, max_length=120)
+    application_deadline: Optional[str] = Field(default=None, max_length=40)
+    vacancies: Optional[int] = Field(default=None, ge=1, le=5000)
+    selection_process: Optional[str] = Field(default=None, max_length=1000)
+    additional_requirements: Optional[str] = Field(default=None, max_length=2000)
+    duration: Optional[str] = Field(default=None, max_length=80)
+    stipend: Optional[str] = Field(default=None, max_length=120)
+    start_date: Optional[str] = Field(default=None, max_length=40)
+    ppo_possible: Optional[bool] = None
+    opportunity_status: Optional[OpportunityStatusLiteral] = None
+
+
+class OpportunityStatusPayload(BaseModel):
+    status: OpportunityStatusLiteral
+
+
+class OpportunityApplicationUpdatePayload(BaseModel):
+    status: OpportunityApplicationStatusLiteral
+    reason: str = Field(default="", max_length=1000)
+
+
+class OpportunityEligibilityStudentItem(BaseModel):
+    student_id: str
+    full_name: str
+    usn: str = ""
+    department: str = ""
+    email: str = ""
+    graduation_year: str = ""
+    cgpa: Optional[float] = None
+    backlogs: Optional[int] = None
+    has_resume: bool = False
+    latest_ats_score: Optional[int] = None
+    eligibility_status: Literal["Eligible", "Needs Verification", "Ineligible"]
+    reasons: List[str] = Field(default_factory=list)
+    matched_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+
+
+class OpportunityApplicationItem(BaseModel):
+    id: str
+    student_id: str
+    full_name: str
+    usn: str = ""
+    department: str = ""
+    email: str = ""
+    cgpa: Optional[float] = None
+    resume_id: Optional[str] = None
+    resume_title: str = ""
+    resume_url: str = ""
+    latest_ats_score: Optional[int] = None
+    applied_at: str = ""
+    eligibility_status: Literal["Eligible", "Needs Verification", "Ineligible"] = "Needs Verification"
+    eligibility_reasons: List[str] = Field(default_factory=list)
+    application_status: str = "Applied"
+    rejection_reason: str = ""
+    notes: str = ""
+    ai_match_percentage: Optional[int] = None
+
+
+class AIMatchCandidateItem(BaseModel):
+    student_id: str
+    full_name: str
+    usn: str = ""
+    department: str = ""
+    cgpa: Optional[float] = None
+    resume_title: str = ""
+    match_percentage: int = 0
+    matching_skills: List[str] = Field(default_factory=list)
+    missing_skills: List[str] = Field(default_factory=list)
+    relevant_experience: List[str] = Field(default_factory=list)
+    eligibility_status: str = "Eligible"
+    ai_summary: str = ""
+
+
+class AIMatchRunResult(BaseModel):
+    opportunity_id: str
+    provider_used: str = ""
+    analyzed_skills: List[str] = Field(default_factory=list)
+    candidates: List[AIMatchCandidateItem] = Field(default_factory=list)
+    generated_at: str = ""
+
+
+class OpportunityOverviewAnalytics(BaseModel):
+    total_opportunities: int = 0
+    active_job_openings: int = 0
+    active_internships: int = 0
+    draft_opportunities: int = 0
+    expired_opportunities: int = 0
+    total_applications: int = 0
+    shortlisted_students: int = 0
+    selected_students: int = 0
+    applications_per_opportunity: List[Dict[str, Any]] = Field(default_factory=list)
+    dept_applications: List[Dict[str, Any]] = Field(default_factory=list)
+    job_vs_internship: Dict[str, int] = Field(default_factory=dict)
+    company_stats: List[Dict[str, Any]] = Field(default_factory=list)
+
+
+class OpportunityDirectoryItem(BaseModel):
+    id: str
+    college_id: str
+    opportunity_type: Literal["job", "internship"] = "job"
+    title: str
+    company_id: str = ""
+    company_name: str = ""
+    company_logo_url: str = ""
+    description: str = ""
+    job_category: str = ""
+    skills_required: List[str] = Field(default_factory=list)
+    soft_skills_required: List[str] = Field(default_factory=list)
+    required_qualifications: str = ""
+    eligible_departments: List[str] = Field(default_factory=list)
+    min_cgpa: Optional[float] = None
+    max_backlogs: Optional[int] = None
+    graduation_year: str = ""
+    location: str = ""
+    work_mode: str = "On-site"
+    employment_type: str = "Full-Time"
+    salary: str = ""
+    application_deadline: str = ""
+    vacancies: int = 1
+    selection_process: str = ""
+    additional_requirements: str = ""
+    duration: str = ""
+    stipend: str = ""
+    start_date: str = ""
+    ppo_possible: bool = False
+    opportunity_status: str = "Draft"
+    is_active: bool = False
+    eligible_count: int = 0
+    needs_verification_count: int = 0
+    ineligible_count: int = 0
+    applications_count: int = 0
+    shortlisted_count: int = 0
+    selected_count: int = 0
+    posted_at: str = ""
+    created_at: str = ""
+    updated_at: str = ""
+
+
+class OpportunityDirectoryResponse(BaseModel):
+    items: List[OpportunityDirectoryItem] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 12
+    total_pages: int = 1
+    analytics: OpportunityOverviewAnalytics = Field(default_factory=OpportunityOverviewAnalytics)
+    companies: List[Dict[str, str]] = Field(default_factory=list)
+    departments: List[str] = Field(default_factory=list)
+
+
+class OpportunityCompleteDetailResponse(OpportunityDirectoryItem):
+    eligibility_students: List[OpportunityEligibilityStudentItem] = Field(default_factory=list)
+    applications: List[OpportunityApplicationItem] = Field(default_factory=list)
+    ai_match_result: Optional[AIMatchRunResult] = None

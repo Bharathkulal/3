@@ -51,6 +51,7 @@ from app.services.job_sources import (
     get_provider_configurations,
     sanitize_external_url,
 )
+from app.services.placement_students_service import belongs_to_college
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/jobs", tags=["Jobs & Internships"])
@@ -403,7 +404,16 @@ async def _query_matched_jobs(
     results: List[JobOut] = []
     cursor = db.jobs.find({"is_active": True}).sort("posted_at", -1).limit(160)
 
+    stu_college_id = str(current_user.get("college_id") or profile.get("college_id") or "").strip().lower()
+    stu_college_name = str(current_user.get("college_name") or profile.get("college") or "").strip().lower()
+
     async for doc in cursor:
+        doc_college_id = str(doc.get("college_id") or "").strip()
+        if doc_college_id:
+            if not belongs_to_college(stu_college_id, stu_college_name, doc_college_id, str(doc.get("college_name") or "")):
+                continue
+        if doc.get("opportunity_status") in ("Draft", "Applications Paused", "Deadline Passed", "Closed", "Archived"):
+            continue
         item = _build_job_out(
             doc,
             intel=intel,
@@ -582,6 +592,24 @@ async def save_job(
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
 
+    if job.get("college_id"):
+        stu_profile = await db.user_profiles.find_one({"user_id": user_id}) or {}
+        stu_cid = str(current_user.get("college_id") or stu_profile.get("college_id") or "").strip()
+        stu_cname = str(current_user.get("college_name") or stu_profile.get("college") or "").strip()
+        if not belongs_to_college(stu_cid, stu_cname, str(job.get("college_id") or ""), str(job.get("college_name") or "")):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This campus opportunity belongs to another institution.")
+        if not job.get("is_active", True) or job.get("opportunity_status") in (
+            "Draft",
+            "Applications Paused",
+            "Deadline Passed",
+            "Closed",
+            "Archived",
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Applications are not currently open (status: {job.get('opportunity_status') or 'Closed'}).",
+            )
+
     await db.saved_jobs.update_one(
         {"user_id": user_id, "job_id": job_id},
         {"$set": {"user_id": user_id, "job_id": job_id, "saved_at": datetime.now(timezone.utc)}},
@@ -612,6 +640,24 @@ async def apply_to_job(
     job = await db.jobs.find_one({"_id": _resolve_oid(job_id)})
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found.")
+
+    if job.get("college_id"):
+        stu_profile = await db.user_profiles.find_one({"user_id": user_id}) or {}
+        stu_cid = str(current_user.get("college_id") or stu_profile.get("college_id") or "").strip()
+        stu_cname = str(current_user.get("college_name") or stu_profile.get("college") or "").strip()
+        if not belongs_to_college(stu_cid, stu_cname, str(job.get("college_id") or ""), str(job.get("college_name") or "")):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This campus opportunity belongs to another institution.")
+        if not job.get("is_active", True) or job.get("opportunity_status") in (
+            "Draft",
+            "Applications Paused",
+            "Deadline Passed",
+            "Closed",
+            "Archived",
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Applications are not currently open (status: {job.get('opportunity_status') or 'Closed'}).",
+            )
 
     now = datetime.now(timezone.utc)
     app_status = payload.status if payload else "Applied"

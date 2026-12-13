@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import re
+from datetime import datetime
 from typing import Any, Dict, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
@@ -37,6 +38,14 @@ from app.services.placement_students_service import (
 
 MAX_LOGO_BYTES = 5 * 1024 * 1024
 ALLOWED_LOGO_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
+
+
+def _iso_str(val: Any) -> str:
+    if isinstance(val, datetime):
+        return val.isoformat()
+    if val is not None and hasattr(val, "isoformat"):
+        return str(val.isoformat())
+    return str(val or "")
 
 
 def normalize_http_url(raw_url: str) -> str:
@@ -245,8 +254,8 @@ def _build_directory_item(
         drives_count=len(linked_drives),
         students_hired=max(len(hired_student_ids), len(linked_offers)),
         applicants_count=len(applicant_ids),
-        created_at=ca.isoformat() if hasattr(ca, "isoformat") else str(ca or ""),
-        updated_at=ua.isoformat() if hasattr(ua, "isoformat") else str(ua or ""),
+        created_at=_iso_str(ca),
+        updated_at=_iso_str(ua),
     )
 
 
@@ -419,7 +428,7 @@ async def build_complete_company_profile(
                 vacancies=int(j["vacancies"]) if j.get("vacancies") is not None else None,
                 applicants_count=app_cnt,
                 is_active=bool(j.get("is_active", True)),
-                posted_at=pa.isoformat() if hasattr(pa, "isoformat") else str(pa or ""),
+                posted_at=_iso_str(pa),
             )
         )
 
@@ -446,8 +455,8 @@ async def build_complete_company_profile(
                 company_name=str(d.get("company_name") or name),
                 job_role=str(d.get("job_role") or d.get("title") or "Campus Role"),
                 title=str(d.get("title") or ""),
-                drive_date=dt_val.isoformat() if hasattr(dt_val, "isoformat") else str(dt_val or ""),
-                registration_deadline=dl_val.isoformat() if hasattr(dl_val, "isoformat") else str(dl_val or ""),
+                drive_date=_iso_str(dt_val),
+                registration_deadline=_iso_str(dl_val),
                 vacancies=int(d.get("vacancies") or 0),
                 applicants_count=reg_count,
                 shortlisted_count=len(short_ids),
@@ -480,7 +489,7 @@ async def build_complete_company_profile(
         meta = student_lookup[uid]
         st = str(a.get("status") or "applied").strip().lower()
         adt = a.get("applied_at") or a.get("created_at")
-        dt_str = adt.isoformat() if hasattr(adt, "isoformat") else str(adt or "")
+        dt_str = _iso_str(adt)
         role_str = str(a.get("job_title") or "Role")
         row = CompanyStudentPipelineItem(
             **meta,
@@ -500,7 +509,7 @@ async def build_complete_company_profile(
 
     for d in linked_drives:
         dt_raw = d.get("drive_date")
-        dt_str = dt_raw.isoformat() if hasattr(dt_raw, "isoformat") else str(dt_raw or "")
+        dt_str = _iso_str(dt_raw)
         role_str = str(d.get("job_role") or "Campus Drive")
         for uid_raw in d.get("registered_student_ids") or []:
             uid = str(uid_raw)
@@ -526,7 +535,7 @@ async def build_complete_company_profile(
         if st_raw in ("rejected", "declined", "withdrawn"):
             continue
         odt = off.get("offer_date") or off.get("created_at")
-        dt_str = odt.isoformat() if hasattr(odt, "isoformat") else str(odt or "")
+        dt_str = _iso_str(odt)
         item = CompanyStudentPipelineItem(
             **student_lookup[uid],
             role=str(off.get("job_role") or "Placed Role"),
@@ -562,7 +571,7 @@ async def build_complete_company_profile(
                     activity_type=str(act.get("activity_type") or "activity"),
                     title=title,
                     description=desc,
-                    created_at=ca.isoformat() if hasattr(ca, "isoformat") else str(ca or ""),
+                    created_at=_iso_str(ca),
                 )
             )
         if len(activities) >= 20:
@@ -625,6 +634,7 @@ def export_companies_bytes(items: List[CompanyDirectoryItem], fmt: str) -> Tuple
     if fmt == "xlsx":
         wb = openpyxl.Workbook()
         ws = wb.active
+        assert ws is not None
         ws.title = "College Companies"
         ws.append(headers)
         for row in rows:

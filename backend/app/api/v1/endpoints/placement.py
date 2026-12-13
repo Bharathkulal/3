@@ -26,6 +26,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.v1.endpoints.auth import get_current_placement_officer
 from app.db.mongodb import get_database
 from app.schemas.placement import (
+    AIMatchRunResult,
     COMPANY_COLLABORATION_STATUSES,
     CompanyArchivePayload,
     CompanyCommunicationLog,
@@ -41,6 +42,14 @@ from app.schemas.placement import (
     CompanyStatusUpdatePayload,
     CompanyUpdatePayload,
     DepartmentStatistic,
+    OpportunityApplicationItem,
+    OpportunityApplicationUpdatePayload,
+    OpportunityCompleteDetailResponse,
+    OpportunityCreatePayload,
+    OpportunityDirectoryItem,
+    OpportunityDirectoryResponse,
+    OpportunityStatusPayload,
+    OpportunityUpdatePayload,
     PlacementActivityItem,
     PlacementDashboardResponse,
     PlacementOfficerProfileResponse,
@@ -68,6 +77,19 @@ from app.services.placement_companies_service import (
     normalize_logo_src,
     validate_company_logo_image,
 )
+from app.services.placement_opportunities_service import (
+    ACTIVE_OPPORTUNITY_STATUSES,
+    APPLICATION_STATUS_TO_PLACEMENT,
+    EXPIRED_OR_CLOSED_STATUSES,
+    build_complete_opportunity_detail,
+    export_opportunity_applications_bytes,
+    load_college_opportunities_dataset,
+    notify_student_application_status,
+    notify_students_for_opportunity,
+    resolve_effective_opportunity_status,
+    run_ai_student_matching_for_opportunity,
+)
+from app.services.ai_service import AIGatewayUnavailableError
 from app.services.placement_students_service import (
     PLACED_RANK,
     build_complete_student_profile,
@@ -1932,6 +1954,7 @@ async def create_company_job_or_internship(
 
     job_doc = {
         "college_id": college_id,
+        "college_name": _college_name,
         "company_id": company_id,
         "company_name": cname,
         "title": payload.title.strip(),
@@ -1944,8 +1967,13 @@ async def create_company_job_or_internship(
         "vacancies": payload.vacancies,
         "external_url": str(comp_doc.get("website") or ""),
         "source": "college_placement",
+        "opportunity_type": "internship" if payload.job_type == "Internship" else "job",
+        "opportunity_status": "Applications Open",
+        "employment_type": payload.job_type,
         "is_active": True,
         "posted_at": now,
+        "created_at": now,
+        "updated_at": now,
     }
     res = await db.jobs.insert_one(job_doc)
 
@@ -1971,4 +1999,528 @@ async def create_company_job_or_internship(
         applicants_count=0,
         is_active=True,
         posted_at=now.isoformat(),
+    )
+
+
+# ── Placement Job & Internship Opportunity Management Endpoints ───────────────
+
+
+def _resolve_opp_oid(opp_id: str) -> ObjectId:
+    try:
+        return ObjectId(opp_id)
+    except (InvalidId, Exception):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid opportunity ID.")
+
+
+async def _get_college_opportunity_doc(
+    db: AsyncIOMotorDatabase,
+    opp_id: str,
+    college_id: str,
+) -> dict:
+    oid = _resolve_opp_oid(opp_id)
+    doc = await db.jobs.find_one({"_id": oid})
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Opportunity not found.")
+    if str(doc.get("college_id") or "").strip().lower() != college_id.strip().lower():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Access denied. Opportunity belongs to another institution.",
+        )
+    return doc
+
+
+@router.get("/opportunities", response_model=OpportunityDirectoryResponse)
+async def list_college_opportunities(
+    search: str = Query("", max_length=120),
+    opportunity_type: str = Query("all", max_length=20),
+    opp_status: str = Query("all", max_length=40),
+    company_id: str = Query("", max_length=80),
+    department: str = Query("", max_length=100),
+    sort_by: str = Query("created_at", max_length=30),
+    sort_order: str = Query("desc", max_length=10),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(12, ge=1, le=100),
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    dataset = await load_college_opportunities_dataset(
+        db=db, college_id=college_id, college_name=college_name
+    )
+
+    filtered: List[OpportunityDirectoryItem] = dataset["items"]
+    q = (search or "").strip().lower()
+    if q:
+        filtered = [
+            o
+            for o in filtered
+            if q in o.title.lower()
+            or q in o.company_name.lower()
+            or q in o.job_category.lower()
+            or q in o.location.lower()
+            or any(q in s.lower() for s in o.skills_required)
+        ]
+
+    ot_f = (opportunity_type or "all").strip().lower()
+    if ot_f in ("job", "internship"):
+        filtered = [o for o in filtered if o.opportunity_type == ot_f]
+
+    st_f = (opp_status or "all").strip().lower()
+    if st_f and st_f != "all":
+        filtered = [o for o in filtered if o.opportunity_status.lower() == st_f]
+
+    cid_f = (company_id or "").strip()
+    if cid_f and cid_f != "all":
+        filtered = [o for o in filtered if o.company_id == cid_f]
+
+    dept_f = (department or "").strip().lower()
+    if dept_f and dept_f != "all":
+        filtered = [
+            o
+            for o in filtered
+            if not o.eligible_departments
+            or any(d.lower() == dept_f for d in o.eligible_departments)
+        ]
+
+    reverse = (sort_order or "desc").strip().lower() == "desc"
+    sb = (sort_by or "created_at").strip().lower()
+
+    def _sort_key(o: OpportunityDirectoryItem):
+        if sb == "title":
+            return (o.title.lower(), o.company_name.lower())
+        if sb == "company":
+            return (o.company_name.lower(), o.title.lower())
+        if sb == "applications":
+            return (o.applications_count, o.title.lower())
+        if sb == "deadline":
+            return (o.application_deadline or "9999-12-31", o.title.lower())
+        return (o.created_at, o.title.lower())
+
+    filtered = sorted(filtered, key=_sort_key, reverse=reverse)
+
+    total = len(filtered)
+    total_pages = max(1, math.ceil(total / page_size))
+    safe_page = min(page, total_pages)
+    start = (safe_page - 1) * page_size
+    page_items = filtered[start : start + page_size]
+
+    return OpportunityDirectoryResponse(
+        items=page_items,
+        total=total,
+        page=safe_page,
+        page_size=page_size,
+        total_pages=total_pages,
+        analytics=dataset["analytics"],
+        companies=dataset["companies"],
+        departments=dataset["departments"],
+    )
+
+
+@router.post("/opportunities", response_model=OpportunityCompleteDetailResponse, status_code=status.HTTP_201_CREATED)
+async def create_college_opportunity(
+    payload: OpportunityCreatePayload,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    settings_doc = await db.placement_settings.find_one({"college_id": college_id}) or {}
+    default_year = str(settings_doc.get("default_academic_year") or _default_academic_year()).strip()
+
+    comp_doc = await _get_college_company_doc(db, payload.company_id, college_id)
+    cname = str(comp_doc.get("name") or "").strip()
+    now = datetime.now(timezone.utc)
+
+    is_internship = payload.opportunity_type == "internship"
+    job_type_str = "Internship" if is_internship else (
+        payload.employment_type if payload.employment_type != "Internship" else "Full-Time"
+    )
+    comp_salary = (payload.stipend or payload.salary) if is_internship else payload.salary
+    is_active = payload.opportunity_status in ACTIVE_OPPORTUNITY_STATUSES
+
+    opp_doc: Dict[str, Any] = {
+        "college_id": college_id,
+        "college_name": college_name,
+        "company_id": str(comp_doc["_id"]),
+        "company_name": cname,
+        "company_logo_url": str(comp_doc.get("logo_url") or ""),
+        "opportunity_type": payload.opportunity_type,
+        "title": payload.title.strip(),
+        "description": payload.description.strip(),
+        "job_category": payload.job_category.strip(),
+        "skills_required": [s.strip() for s in payload.skills_required if s.strip()],
+        "soft_skills_required": [s.strip() for s in payload.soft_skills_required if s.strip()],
+        "required_qualifications": payload.required_qualifications.strip(),
+        "eligible_departments": [d.strip() for d in payload.eligible_departments if d.strip()],
+        "min_cgpa": payload.min_cgpa,
+        "max_backlogs": payload.max_backlogs,
+        "graduation_year": payload.graduation_year.strip(),
+        "location": (payload.location or str(comp_doc.get("location") or "")).strip(),
+        "work_mode": payload.work_mode,
+        "job_type": job_type_str,
+        "employment_type": job_type_str,
+        "salary": comp_salary.strip(),
+        "stipend": (payload.stipend or comp_salary).strip() if is_internship else "",
+        "duration": payload.duration.strip() if is_internship else "",
+        "start_date": payload.start_date.strip() if is_internship else "",
+        "ppo_possible": bool(payload.ppo_possible) if is_internship else False,
+        "application_deadline": payload.application_deadline.strip(),
+        "vacancies": payload.vacancies,
+        "selection_process": payload.selection_process.strip(),
+        "additional_requirements": payload.additional_requirements.strip(),
+        "opportunity_status": payload.opportunity_status,
+        "external_url": str(comp_doc.get("website") or ""),
+        "source": "college_placement",
+        "is_active": is_active,
+        "posted_at": now,
+        "created_at": now,
+        "updated_at": now,
+    }
+    res = await db.jobs.insert_one(opp_doc)
+    opp_doc["_id"] = res.inserted_id
+
+    if is_active:
+        notified = await notify_students_for_opportunity(
+            db=db,
+            opp_doc=opp_doc,
+            college_id=college_id,
+            college_name=college_name,
+            kind="opportunity_published",
+        )
+        await _record_placement_activity(
+            db,
+            college_id=college_id,
+            academic_year=default_year,
+            activity_type="opportunity_published",
+            title=f"Published {payload.opportunity_type}: {opp_doc['title']} @ {cname}",
+            description=f"{payload.vacancies} opening(s) • Notified {notified} student(s).",
+        )
+
+    return await build_complete_opportunity_detail(
+        db=db, opp_doc=opp_doc, college_id=college_id, college_name=college_name
+    )
+
+
+@router.post("/opportunities/archive-expired")
+async def archive_expired_college_opportunities(
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, _college_name = _resolve_officer_college(current_officer)
+    now = datetime.now(timezone.utc)
+    archived_count = 0
+    async for doc in db.jobs.find({"college_id": college_id}):
+        eff = resolve_effective_opportunity_status(doc) if hasattr(doc, "get") else ""
+        if eff in ("Deadline Passed", "Closed"):
+            await db.jobs.update_one(
+                {"_id": doc["_id"]},
+                {"$set": {"opportunity_status": "Archived", "is_active": False, "updated_at": now}},
+            )
+            archived_count += 1
+    return {"archived_count": archived_count}
+
+
+@router.get("/opportunities/{opp_id}", response_model=OpportunityCompleteDetailResponse)
+async def get_college_opportunity_detail(
+    opp_id: str,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    return await build_complete_opportunity_detail(
+        db=db, opp_doc=opp_doc, college_id=college_id, college_name=college_name
+    )
+
+
+@router.put("/opportunities/{opp_id}", response_model=OpportunityCompleteDetailResponse)
+async def update_college_opportunity(
+    opp_id: str,
+    payload: OpportunityUpdatePayload,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    was_active = str(opp_doc.get("opportunity_status") or "") in ACTIVE_OPPORTUNITY_STATUSES
+    now = datetime.now(timezone.utc)
+
+    updates: Dict[str, Any] = {"updated_at": now}
+    if payload.company_id is not None:
+        comp_doc = await _get_college_company_doc(db, payload.company_id, college_id)
+        updates["company_id"] = str(comp_doc["_id"])
+        updates["company_name"] = str(comp_doc.get("name") or "")
+        updates["company_logo_url"] = str(comp_doc.get("logo_url") or "")
+    if payload.opportunity_type is not None:
+        updates["opportunity_type"] = payload.opportunity_type
+    if payload.title is not None:
+        updates["title"] = payload.title.strip()
+    if payload.description is not None:
+        updates["description"] = payload.description.strip()
+    if payload.job_category is not None:
+        updates["job_category"] = payload.job_category.strip()
+    if payload.skills_required is not None:
+        updates["skills_required"] = [s.strip() for s in payload.skills_required if s.strip()]
+    if payload.soft_skills_required is not None:
+        updates["soft_skills_required"] = [s.strip() for s in payload.soft_skills_required if s.strip()]
+    if payload.required_qualifications is not None:
+        updates["required_qualifications"] = payload.required_qualifications.strip()
+    if payload.eligible_departments is not None:
+        updates["eligible_departments"] = [d.strip() for d in payload.eligible_departments if d.strip()]
+    if "min_cgpa" in payload.model_fields_set:
+        updates["min_cgpa"] = payload.min_cgpa
+    if "max_backlogs" in payload.model_fields_set:
+        updates["max_backlogs"] = payload.max_backlogs
+    if payload.graduation_year is not None:
+        updates["graduation_year"] = payload.graduation_year.strip()
+    if payload.location is not None:
+        updates["location"] = payload.location.strip()
+    if payload.work_mode is not None:
+        updates["work_mode"] = payload.work_mode
+    if payload.employment_type is not None:
+        updates["employment_type"] = payload.employment_type
+        updates["job_type"] = payload.employment_type
+    if payload.salary is not None:
+        updates["salary"] = payload.salary.strip()
+    if payload.stipend is not None:
+        updates["stipend"] = payload.stipend.strip()
+        if (payload.opportunity_type or opp_doc.get("opportunity_type")) == "internship" and not payload.salary:
+            updates["salary"] = payload.stipend.strip()
+    if payload.duration is not None:
+        updates["duration"] = payload.duration.strip()
+    if payload.start_date is not None:
+        updates["start_date"] = payload.start_date.strip()
+    if payload.ppo_possible is not None:
+        updates["ppo_possible"] = payload.ppo_possible
+    if payload.application_deadline is not None:
+        updates["application_deadline"] = payload.application_deadline.strip()
+    if payload.vacancies is not None:
+        updates["vacancies"] = payload.vacancies
+    if payload.selection_process is not None:
+        updates["selection_process"] = payload.selection_process.strip()
+    if payload.additional_requirements is not None:
+        updates["additional_requirements"] = payload.additional_requirements.strip()
+    if payload.opportunity_status is not None:
+        updates["opportunity_status"] = payload.opportunity_status
+        updates["is_active"] = payload.opportunity_status in ACTIVE_OPPORTUNITY_STATUSES
+
+    await db.jobs.update_one({"_id": opp_doc["_id"]}, {"$set": updates})
+    updated_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+
+    now_active = str(updated_doc.get("opportunity_status") or "") in ACTIVE_OPPORTUNITY_STATUSES
+    if not was_active and now_active:
+        await notify_students_for_opportunity(
+            db=db,
+            opp_doc=updated_doc,
+            college_id=college_id,
+            college_name=college_name,
+            kind="opportunity_published",
+        )
+
+    return await build_complete_opportunity_detail(
+        db=db, opp_doc=updated_doc, college_id=college_id, college_name=college_name
+    )
+
+
+@router.patch("/opportunities/{opp_id}/status", response_model=OpportunityCompleteDetailResponse)
+async def update_college_opportunity_status(
+    opp_id: str,
+    payload: OpportunityStatusPayload,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    settings_doc = await db.placement_settings.find_one({"college_id": college_id}) or {}
+    default_year = str(settings_doc.get("default_academic_year") or _default_academic_year()).strip()
+
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    was_active = str(opp_doc.get("opportunity_status") or "") in ACTIVE_OPPORTUNITY_STATUSES
+    now_active = payload.status in ACTIVE_OPPORTUNITY_STATUSES
+    now = datetime.now(timezone.utc)
+
+    set_fields: Dict[str, Any] = {
+        "opportunity_status": payload.status,
+        "is_active": now_active,
+        "updated_at": now,
+    }
+    if not was_active and now_active:
+        set_fields["posted_at"] = now
+
+    await db.jobs.update_one({"_id": opp_doc["_id"]}, {"$set": set_fields})
+    updated_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+
+    if not was_active and now_active:
+        notified = await notify_students_for_opportunity(
+            db=db,
+            opp_doc=updated_doc,
+            college_id=college_id,
+            college_name=college_name,
+            kind="opportunity_published",
+        )
+        await _record_placement_activity(
+            db,
+            college_id=college_id,
+            academic_year=default_year,
+            activity_type="opportunity_published",
+            title=f"Opened applications: {updated_doc.get('title')} @ {updated_doc.get('company_name')}",
+            description=f"Status: {payload.status} • Notified {notified} student(s).",
+        )
+
+    return await build_complete_opportunity_detail(
+        db=db, opp_doc=updated_doc, college_id=college_id, college_name=college_name
+    )
+
+
+@router.post("/opportunities/{opp_id}/duplicate", response_model=OpportunityCompleteDetailResponse, status_code=status.HTTP_201_CREATED)
+async def duplicate_college_opportunity(
+    opp_id: str,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    src = await _get_college_opportunity_doc(db, opp_id, college_id)
+    now = datetime.now(timezone.utc)
+
+    cloned = {
+        k: v
+        for k, v in src.items()
+        if k not in ("_id", "ai_match_result", "created_at", "updated_at", "posted_at")
+    }
+    cloned["title"] = f"{src.get('title', 'Opportunity')} (Copy)"[:180]
+    cloned["opportunity_status"] = "Draft"
+    cloned["is_active"] = False
+    cloned["created_at"] = now
+    cloned["updated_at"] = now
+    cloned["posted_at"] = now
+
+    res = await db.jobs.insert_one(cloned)
+    cloned["_id"] = res.inserted_id
+    return await build_complete_opportunity_detail(
+        db=db, opp_doc=cloned, college_id=college_id, college_name=college_name
+    )
+
+
+@router.post("/opportunities/{opp_id}/ai-match", response_model=AIMatchRunResult)
+async def ai_match_students_for_opportunity(
+    opp_id: str,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    try:
+        return await run_ai_student_matching_for_opportunity(
+            db=db, opp_doc=opp_doc, college_id=college_id, college_name=college_name
+        )
+    except AIGatewayUnavailableError as exc:
+        logger.warning("AI student matching unavailable for opportunity %s: %s", opp_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"AI matching providers (Gemini, Groq, OpenRouter) failed or are unavailable: {exc}",
+        )
+
+
+@router.post("/opportunities/{opp_id}/notify-deadline")
+async def send_opportunity_deadline_notifications(
+    opp_id: str,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    count = await notify_students_for_opportunity(
+        db=db,
+        opp_doc=opp_doc,
+        college_id=college_id,
+        college_name=college_name,
+        kind="deadline_reminder",
+    )
+    return {"notified_count": count}
+
+
+@router.patch("/opportunities/{opp_id}/applications/{app_id}", response_model=OpportunityApplicationItem)
+async def update_opportunity_student_application(
+    opp_id: str,
+    app_id: str,
+    payload: OpportunityApplicationUpdatePayload,
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    settings_doc = await db.placement_settings.find_one({"college_id": college_id}) or {}
+    default_year = str(settings_doc.get("default_academic_year") or _default_academic_year()).strip()
+
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    app_oid = _resolve_opp_oid(app_id)
+    app_doc = await db.applications.find_one({"_id": app_oid, "job_id": opp_id})
+    if not app_doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found for this opportunity.")
+
+    student_uid = str(app_doc.get("user_id") or "")
+    now = datetime.now(timezone.utc)
+    upd: Dict[str, Any] = {
+        "status": payload.status,
+        "updated_at": now,
+    }
+    if payload.status == "Rejected":
+        upd["rejection_reason"] = payload.reason.strip()
+    elif payload.reason.strip():
+        upd["notes"] = payload.reason.strip()
+
+    await db.applications.update_one({"_id": app_oid}, {"$set": upd})
+
+    mapped_placement_status = APPLICATION_STATUS_TO_PLACEMENT.get(payload.status)
+    if mapped_placement_status and student_uid:
+        await db.user_profiles.update_one(
+            {"user_id": student_uid},
+            {"$set": {"placement_status": mapped_placement_status, "updated_at": now}},
+        )
+
+    await notify_student_application_status(
+        db=db,
+        student_id=student_uid,
+        college_id=college_id,
+        opportunity_id=opp_id,
+        title=str(opp_doc.get("title") or "Opportunity"),
+        company_name=str(opp_doc.get("company_name") or "Company"),
+        new_status=payload.status,
+        reason=payload.reason,
+    )
+
+    await _record_placement_activity(
+        db,
+        college_id=college_id,
+        academic_year=default_year,
+        activity_type="shortlisted" if payload.status == "Shortlisted" else "interview_updated",
+        title=f"Application → {payload.status} ({opp_doc.get('title')})",
+        description=payload.reason.strip() or f"Updated status for student {student_uid} at {opp_doc.get('company_name')}.",
+    )
+
+    detail = await build_complete_opportunity_detail(
+        db=db, opp_doc=opp_doc, college_id=college_id, college_name=college_name
+    )
+    match = next((a for a in detail.applications if a.id == app_id), None)
+    if not match:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Updated application not found.")
+    return match
+
+
+@router.get("/opportunities/{opp_id}/applications/export")
+async def export_opportunity_applications(
+    opp_id: str,
+    format: str = Query("csv", pattern="^(csv|xlsx)$"),
+    current_officer: dict = Depends(get_current_placement_officer),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    college_id, college_name = _resolve_officer_college(current_officer)
+    opp_doc = await _get_college_opportunity_doc(db, opp_id, college_id)
+    detail = await build_complete_opportunity_detail(
+        db=db, opp_doc=opp_doc, college_id=college_id, college_name=college_name
+    )
+    raw, media_type, fname = export_opportunity_applications_bytes(
+        detail.title, detail.applications, format
+    )
+    return Response(
+        content=raw,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )

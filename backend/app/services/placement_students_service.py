@@ -14,7 +14,7 @@ import io
 import re
 import secrets
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple, cast
 
 import openpyxl
 from bson import ObjectId
@@ -24,6 +24,7 @@ from app.api.v1.endpoints.profile import compute_profile_completion
 from app.core.security import hash_password
 from app.schemas.placement import (
     PLACEMENT_STATUS_VALUES,
+    PlacementStatusLiteral,
     CompanyDriveCriteriaOption,
     StudentAnalyticsSummary,
     StudentApplicationSummary,
@@ -44,6 +45,14 @@ CANONICAL_STATUS_MAP.update({
 })
 
 PLACED_RANK = {label: idx for idx, label in enumerate(PLACEMENT_STATUS_VALUES)}
+
+
+def _iso_str(val: Any) -> str:
+    if isinstance(val, datetime):
+        return val.isoformat()
+    if val is not None and hasattr(val, "isoformat"):
+        return str(val.isoformat())
+    return str(val or "")
 
 
 def normalize_college_slug(name_or_id: str) -> str:
@@ -71,11 +80,11 @@ def belongs_to_college(
     return False
 
 
-def normalize_placement_status(raw: Any) -> Optional[str]:
+def normalize_placement_status(raw: Any) -> Optional[PlacementStatusLiteral]:
     text = str(raw or "").strip().lower()
     if not text:
         return None
-    return CANONICAL_STATUS_MAP.get(text)
+    return cast(Optional[PlacementStatusLiteral], CANONICAL_STATUS_MAP.get(text))
 
 
 def extract_student_usn(user_doc: dict, profile_doc: dict) -> str:
@@ -439,9 +448,7 @@ async def load_college_students_dataset(
                 phone=str(prof_doc.get("phone") or u_doc.get("phone") or ""),
                 graduation_year=str(prof_doc.get("graduation_year") or ""),
                 academic_year=str(prof_doc.get("academic_year") or default_academic_year),
-                created_at=created_raw.isoformat()
-                if hasattr(created_raw, "isoformat")
-                else str(created_raw or ""),
+                created_at=_iso_str(created_raw),
             )
         )
 
@@ -719,9 +726,7 @@ async def build_complete_student_profile(
         phone=str(profile_doc.get("phone") or user_doc.get("phone") or ""),
         graduation_year=str(profile_doc.get("graduation_year") or ""),
         academic_year=str(profile_doc.get("academic_year") or default_academic_year),
-        created_at=created_raw.isoformat()
-        if hasattr(created_raw, "isoformat")
-        else str(created_raw or ""),
+        created_at=_iso_str(created_raw),
         headline=str(profile_doc.get("headline") or ""),
         bio=str(profile_doc.get("bio") or ""),
         location=str(profile_doc.get("location") or ""),
@@ -850,6 +855,8 @@ def parse_tabular_student_upload(filename: str, file_bytes: bytes) -> List[Dict[
         except Exception as exc:
             raise ValueError(f"Invalid or corrupted Excel (.xlsx) workbook: {exc}") from exc
         ws = wb.active
+        if ws is None:
+            raise ValueError("Excel workbook contains no active worksheet.")
         rows_iter = ws.iter_rows(values_only=True)
         headers = next(rows_iter, None)
         if not headers:
@@ -914,6 +921,7 @@ def export_students_bytes(items: List[StudentDirectoryItem], fmt: str) -> Tuple[
     if fmt == "xlsx":
         wb = openpyxl.Workbook()
         ws = wb.active
+        assert ws is not None
         ws.title = "College Students"
         ws.append(headers)
         for row in rows:
@@ -939,6 +947,7 @@ def export_import_template_bytes(fmt: str) -> Tuple[bytes, str, str]:
     if fmt == "xlsx":
         wb = openpyxl.Workbook()
         ws = wb.active
+        assert ws is not None
         ws.title = "Import Template"
         ws.append(headers)
         ws.append(sample_row)

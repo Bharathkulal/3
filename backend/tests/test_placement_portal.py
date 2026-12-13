@@ -38,6 +38,7 @@ class PlacementTestDB(FullPlatformDB):
         super().__init__()
         self.companies = InMemoryCollection()
         self.company_logos = InMemoryCollection()
+        self.notifications = InMemoryCollection()
         self.placement_drives = InMemoryCollection()
         self.placement_offers = InMemoryCollection()
         self.placement_activities = InMemoryCollection()
@@ -388,6 +389,7 @@ async def test_placement_student_management_full_lifecycle(placement_env):
     # 5. CSV + Excel (.xlsx) batch import (1 new valid, 1 duplicate email skipped)
     wb = openpyxl.Workbook()
     ws = wb.active
+    assert ws is not None
     ws.append(["full_name", "email", "usn", "department", "semester", "cgpa", "backlogs"])
     ws.append(["Meera Rao", "meera@bbhegde.edu", "4BB23BCA03", "BCA", "6", 7.8, 0])
     ws.append(["Duplicate Asha", "asha@bbhegde.edu", "4BB23BCA01", "BCA", "6", 8.5, 0])
@@ -483,6 +485,7 @@ async def test_placement_student_management_full_lifecycle(placement_env):
     exp_xlsx = await client.get("/api/placement/students/export?format=xlsx", headers=headers_a)
     assert exp_xlsx.status_code == 200
     wb_out = openpyxl.load_workbook(io.BytesIO(exp_xlsx.content))
+    assert wb_out.active is not None
     assert wb_out.active.max_row == 4  # header + 3 students
 
     # 10. Student role remains strictly blocked (403)
@@ -715,4 +718,276 @@ async def test_placement_company_management_full_lifecycle(placement_env):
     exp_xlsx = await client.get("/api/placement/companies/export?format=xlsx", headers=headers_a)
     assert exp_xlsx.status_code == 200
     wb_out = openpyxl.load_workbook(io.BytesIO(exp_xlsx.content))
+    assert wb_out.active is not None
     assert wb_out.active.max_row == 3  # header + 2 companies
+
+
+@pytest.mark.asyncio
+async def test_placement_opportunity_management_full_lifecycle(placement_env):
+    import io
+    import openpyxl
+    from unittest.mock import AsyncMock, patch
+    from app.services.ai_service import AIGatewayResult, AIGatewayUnavailableError
+
+    client, db = placement_env
+    now = datetime.now(timezone.utc)
+
+    # 1. Placement Officer A login + Officer B for college isolation
+    login_a = await client.post("/api/v1/auth/login", json={"username": "tpo_bbhegde", "password": "Tpo@2026"})
+    assert login_a.status_code == 200
+    headers_a = {"Authorization": f"Bearer {login_a.json()['access_token']}"}
+
+    await db.users.insert_one({
+        "full_name": "Other TPO",
+        "email": "other3@inst.edu",
+        "hashed_password": hash_password("OtherPass123!"),
+        "role": "placement_officer",
+        "college_id": "other-inst",
+        "college_name": "Other Inst",
+        "is_active": True,
+        "created_at": now,
+        "updated_at": now,
+    })
+    login_b = await client.post("/api/v1/auth/login", json={"email": "other3@inst.edu", "password": "OtherPass123!"})
+    headers_b = {"Authorization": f"Bearer {login_b.json()['access_token']}"}
+
+    # 2. Seed Company + 3 College Students (Eligible, Needs Verification, Ineligible)
+    comp = await client.post(
+        "/api/placement/companies",
+        headers=headers_a,
+        json={"name": "Coastal Tech", "industry": "Software", "location": "Mangaluru", "collaboration_status": "Partnership Active"},
+    )
+    assert comp.status_code == 201
+    comp_id = comp.json()["id"]
+
+    # Student 1: Eligible (BCA, CGPA 8.6, 0 backlogs, Python & React, password known so they can login)
+    s1 = await client.post(
+        "/api/placement/students",
+        headers=headers_a,
+        json={
+            "full_name": "Asha Eligible",
+            "email": "asha.opp@bbhegde.edu",
+            "usn": "4BB23BCA11",
+            "department": "BCA",
+            "graduation_year": "2026",
+            "cgpa": 8.6,
+            "backlogs": 0,
+            "skills": ["Python", "React", "FastAPI"],
+            "initial_password": "StudentPass123!",
+        },
+    )
+    assert s1.status_code == 201
+    s1_id = s1.json()["id"]
+    await db.resumes.insert_one({
+        "user_id": s1_id,
+        "title": "Asha Backend CV",
+        "is_default": True,
+        "latest_ats_score": 88,
+        "edited_resume": {
+            "education": [{"institution": "B.B. Hegde College", "degree": "BCA"}],
+            "projects": [{"name": "AI Job Matcher", "tech_stack": ["Python", "FastAPI"]}],
+            "technical_skills": {"all_skills": ["Python", "FastAPI", "React"]},
+        },
+        "created_at": now,
+        "updated_at": now,
+    })
+
+    # Student 2: Missing CGPA -> MUST be marked "Needs Verification", NOT rejected!
+    s2 = await client.post(
+        "/api/placement/students",
+        headers=headers_a,
+        json={
+            "full_name": "Vikram MissingInfo",
+            "email": "vikram.opp@bbhegde.edu",
+            "usn": "4BB23BCA12",
+            "department": "BCA",
+            "skills": ["Python"],
+        },
+    )
+    assert s2.status_code == 201
+
+    # Student 3: CGPA 5.5 -> Ineligible for min 7.0 CGPA
+    s3 = await client.post(
+        "/api/placement/students",
+        headers=headers_a,
+        json={
+            "full_name": "Low CgpaStu",
+            "email": "low.opp@bbhegde.edu",
+            "usn": "4BB23CS13",
+            "department": "CS",
+            "graduation_year": "2026",
+            "cgpa": 5.5,
+            "backlogs": 0,
+        },
+    )
+    assert s3.status_code == 201
+
+    # 3. Create Draft Job Opportunity + Published Internship Opportunity
+    job_res = await client.post(
+        "/api/placement/opportunities",
+        headers=headers_a,
+        json={
+            "opportunity_type": "job",
+            "title": "Junior Python Engineer",
+            "company_id": comp_id,
+            "description": "Build FastAPI microservices and React dashboards.",
+            "job_category": "Software Engineering",
+            "skills_required": ["Python", "FastAPI", "React"],
+            "soft_skills_required": ["Communication"],
+            "eligible_departments": ["BCA", "CS"],
+            "min_cgpa": 7.0,
+            "max_backlogs": 0,
+            "graduation_year": "2026",
+            "location": "Mangaluru",
+            "work_mode": "Hybrid",
+            "employment_type": "Full-Time",
+            "salary": "6.5 LPA",
+            "application_deadline": "2028-12-31",
+            "vacancies": 4,
+            "opportunity_status": "Draft",
+        },
+    )
+    assert job_res.status_code == 201, job_res.text
+    job_id = job_res.json()["id"]
+    assert job_res.json()["opportunity_status"] == "Draft"
+    assert job_res.json()["eligible_count"] == 1
+    assert job_res.json()["needs_verification_count"] == 1
+    assert job_res.json()["ineligible_count"] == 1
+
+    # Draft must NOT be visible on Student Jobs Portal yet
+    stu_login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "asha.opp@bbhegde.edu", "password": "StudentPass123!"},
+    )
+    assert stu_login.status_code == 200
+    stu_headers = {"Authorization": f"Bearer {stu_login.json()['access_token']}"}
+    stu_jobs_pre = await client.get("/api/v1/jobs/", headers=stu_headers)
+    assert all(j["id"] != job_id for j in stu_jobs_pre.json())
+
+    # Publish & open applications -> creates notifications for Eligible + Needs Verification students (NOT Ineligible)
+    pub_res = await client.patch(
+        f"/api/placement/opportunities/{job_id}/status",
+        headers=headers_a,
+        json={"status": "Applications Open"},
+    )
+    assert pub_res.status_code == 200
+    assert pub_res.json()["is_active"] is True
+
+    stu_notifs = await client.get("/api/v1/dashboard/notifications", headers=stu_headers)
+    assert stu_notifs.status_code == 200
+    assert stu_notifs.json()["unread_count"] >= 1
+    nid = stu_notifs.json()["items"][0]["id"]
+    assert (await client.patch(f"/api/v1/dashboard/notifications/{nid}/read", headers=stu_headers)).status_code == 200
+
+    # Student sees published opportunity & applies
+    stu_jobs_post = await client.get("/api/v1/jobs/", headers=stu_headers)
+    assert any(j["id"] == job_id for j in stu_jobs_post.json())
+    apply_res = await client.post(
+        f"/api/v1/jobs/{job_id}/apply",
+        headers=stu_headers,
+        json={"notes": "Excited to join Coastal Tech"},
+    )
+    assert apply_res.status_code == 201
+
+    # Pause applications -> student cannot apply while paused
+    pause_res = await client.patch(
+        f"/api/placement/opportunities/{job_id}/status",
+        headers=headers_a,
+        json={"status": "Applications Paused"},
+    )
+    assert pause_res.status_code == 200
+    assert pause_res.json()["is_active"] is False
+
+    # 4. Officer reviews applicant, shortlists -> notifies student & updates placement_status
+    detail_pre = await client.get(f"/api/placement/opportunities/{job_id}", headers=headers_a)
+    assert detail_pre.status_code == 200
+    app_id = detail_pre.json()["applications"][0]["id"]
+    assert detail_pre.json()["applications"][0]["eligibility_status"] == "Eligible"
+
+    short_res = await client.patch(
+        f"/api/placement/opportunities/{job_id}/applications/{app_id}",
+        headers=headers_a,
+        json={"status": "Shortlisted", "reason": "Strong FastAPI project"},
+    )
+    assert short_res.status_code == 200
+    assert short_res.json()["application_status"] == "Shortlisted"
+
+    # Export applicant CSV & Excel
+    exp_csv = await client.get(f"/api/placement/opportunities/{job_id}/applications/export?format=csv", headers=headers_a)
+    assert exp_csv.status_code == 200
+    assert "Asha Eligible" in exp_csv.text
+
+    exp_xlsx = await client.get(f"/api/placement/opportunities/{job_id}/applications/export?format=xlsx", headers=headers_a)
+    assert exp_xlsx.status_code == 200
+    wb_apps = openpyxl.load_workbook(io.BytesIO(exp_xlsx.content))
+    assert wb_apps.active is not None
+    assert wb_apps.active.max_row == 2
+
+    # 5. Internship creation + duplicate + archive expired
+    intern_res = await client.post(
+        "/api/placement/opportunities",
+        headers=headers_a,
+        json={
+            "opportunity_type": "internship",
+            "title": "AI Research Intern",
+            "company_id": comp_id,
+            "skills_required": ["Python"],
+            "duration": "6 months",
+            "stipend": "20,000 / month",
+            "start_date": "2027-01-10",
+            "application_deadline": "2020-01-01",  # already past -> Deadline Passed
+            "vacancies": 2,
+            "ppo_possible": True,
+            "opportunity_status": "Applications Open",
+        },
+    )
+    assert intern_res.status_code == 201
+    assert intern_res.json()["opportunity_status"] == "Deadline Passed"
+
+    dup_res = await client.post(f"/api/placement/opportunities/{job_id}/duplicate", headers=headers_a)
+    assert dup_res.status_code == 201
+    assert dup_res.json()["opportunity_status"] == "Draft"
+
+    arch_exp = await client.post("/api/placement/opportunities/archive-expired", headers=headers_a)
+    assert arch_exp.status_code == 200
+    assert arch_exp.json()["archived_count"] == 1
+
+    # 6. AI Matching uses AI Gateway (and returns 503 if providers unavailable)
+    fake_parsed = {
+        "analyzed_skills": ["Python", "FastAPI", "React"],
+        "rankings": [
+            {"student_id": s1_id, "match_percentage": 92, "ai_summary": "Verified Python/FastAPI project."},
+        ],
+    }
+    fake_ai = AIGatewayResult(
+        text="{}",
+        provider="gemini",
+        model="gemini-2.5-flash",
+        latency_ms=120,
+    )
+    with patch(
+        "app.services.placement_opportunities_service.ai_gateway.generate_json",
+        new=AsyncMock(return_value=(fake_parsed, fake_ai)),
+    ):
+        ai_ok = await client.post(f"/api/placement/opportunities/{job_id}/ai-match", headers=headers_a)
+    assert ai_ok.status_code == 200, ai_ok.text
+    assert ai_ok.json()["candidates"][0]["student_id"] == s1_id
+    assert ai_ok.json()["candidates"][0]["match_percentage"] > 70
+
+    with patch(
+        "app.services.placement_opportunities_service.ai_gateway.generate_json",
+        new=AsyncMock(side_effect=AIGatewayUnavailableError("providers offline")),
+    ):
+        ai_fail = await client.post(f"/api/placement/opportunities/{job_id}/ai-match", headers=headers_a)
+    assert ai_fail.status_code == 503
+
+    # 7. Dashboard Overview Analytics & College/Role Isolation
+    opp_list = await client.get("/api/placement/opportunities", headers=headers_a)
+    assert opp_list.status_code == 200
+    an = opp_list.json()["analytics"]
+    assert an["total_opportunities"] == 3
+    assert an["total_applications"] == 1
+    assert an["shortlisted_students"] == 1
+
+    assert (await client.get(f"/api/placement/opportunities/{job_id}", headers=headers_b)).status_code == 403
+    assert (await client.get("/api/placement/opportunities", headers=stu_headers)).status_code == 403
