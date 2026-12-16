@@ -385,7 +385,7 @@ async def test_phase7_complete_e2e_user_journey_phases_1_to_6(e2e_env):
     pdf_dl = await client.get(f"/api/v1/resumes/{rid}/documents/{doc_id}/download?format=pdf", headers=headers)
     assert pdf_dl.status_code == 200
     fitz_pdf = fitz.open(stream=pdf_dl.content, filetype="pdf")
-    pdf_txt = "\n".join(p.get_text("text") for p in fitz_pdf)
+    pdf_txt = "\n".join(str(p.get_text("text")) for p in fitz_pdf)
     fitz_pdf.close()
     assert "Kavya Shetty" in pdf_txt
     assert "Bimba Smart Resume Analyzer" in pdf_txt

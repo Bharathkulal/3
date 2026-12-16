@@ -1952,7 +1952,7 @@ async def create_company_job_or_internship(
     cname = str(comp_doc.get("name") or "")
     now = datetime.now(timezone.utc)
 
-    job_doc = {
+    job_doc: Dict[str, Any] = {
         "college_id": college_id,
         "college_name": _college_name,
         "company_id": company_id,

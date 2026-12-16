@@ -1,0 +1,9 @@
+project-includes = ["app", "tests"]
+search-path = ["."]
+python-version = "3.14"
+python-platform = "windows"
+python-interpreter-path = "C:\\Users\\HP\\AppData\\Local\\Python\\pythoncore-3.14-64\\python.exe"
+site-package-path = ["C:\\Users\\HP\\AppData\\Local\\Python\\pythoncore-3.14-64\\Lib\\site-packages"]
+
+[errors]
+untyped-import = false
