@@ -326,4 +326,111 @@ export const placementApi = {
     a.remove();
     window.URL.revokeObjectURL(url);
   },
+
+  // ── Job & Internship Opportunity Management APIs ─────────────────────────────
+
+  getOpportunities(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '' && value !== false) {
+        qs.set(key, String(value));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return placementRequest(`/api/placement/opportunities${suffix}`);
+  },
+
+  getOpportunityDetail(oppId) {
+    return placementRequest(`/api/placement/opportunities/${encodeURIComponent(oppId)}`);
+  },
+
+  createOpportunity(payload) {
+    return placementRequest('/api/placement/opportunities', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateOpportunity(oppId, payload) {
+    return placementRequest(`/api/placement/opportunities/${encodeURIComponent(oppId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateOpportunityStatus(oppId, status) {
+    return placementRequest(`/api/placement/opportunities/${encodeURIComponent(oppId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  duplicateOpportunity(oppId) {
+    return placementRequest(`/api/placement/opportunities/${encodeURIComponent(oppId)}/duplicate`, {
+      method: 'POST',
+    });
+  },
+
+  archiveExpiredOpportunities() {
+    return placementRequest('/api/placement/opportunities/archive-expired', {
+      method: 'POST',
+    });
+  },
+
+  runOpportunityAIMatch(oppId) {
+    return placementRequest(`/api/placement/opportunities/${encodeURIComponent(oppId)}/ai-match`, {
+      method: 'POST',
+    });
+  },
+
+  notifyOpportunityDeadline(oppId) {
+    return placementRequest(
+      `/api/placement/opportunities/${encodeURIComponent(oppId)}/notify-deadline`,
+      {
+        method: 'POST',
+      }
+    );
+  },
+
+  updateOpportunityApplication(oppId, appId, payload) {
+    return placementRequest(
+      `/api/placement/opportunities/${encodeURIComponent(oppId)}/applications/${encodeURIComponent(appId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  async exportOpportunityApplications(oppId, format = 'csv') {
+    const token = getAuthToken();
+    if (!token) {
+      throw new ApiError('Please sign in to access the Placement Officer Portal.', 401);
+    }
+    const res = await fetch(
+      `${API_BASE_URL}/api/placement/opportunities/${encodeURIComponent(oppId)}/applications/export?format=${encodeURIComponent(format)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+      }
+    );
+    if (res.status === 401) {
+      clearSession();
+      throw new ApiError('Your session has expired. Please sign in again.', 401);
+    }
+    if (!res.ok) {
+      throw new ApiError(`Export failed (${res.status})`, res.status);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || `opportunity_applicants.${format}`;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

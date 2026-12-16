@@ -66,6 +66,16 @@ export const dashboardApi = {
   getSummary() {
     return careerRequest('/api/v1/dashboard/');
   },
+
+  getNotifications() {
+    return careerRequest('/api/v1/dashboard/notifications');
+  },
+
+  markNotificationRead(notificationId) {
+    return careerRequest(`/api/v1/dashboard/notifications/${encodeURIComponent(notificationId)}/read`, {
+      method: 'PATCH',
+    });
+  },
 };
 
 export const aiAssistantApi = {
