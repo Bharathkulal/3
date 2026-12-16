@@ -661,6 +661,20 @@ async def apply_to_job(
 
     now = datetime.now(timezone.utc)
     app_status = payload.status if payload else "Applied"
+    notes_txt = payload.notes if payload else ""
+    existing_app = await db.applications.find_one({"user_id": user_id, "job_id": job_id})
+    history = list(existing_app.get("status_history") or []) if existing_app else []
+    history.append({
+        "id": str(ObjectId()),
+        "status": app_status,
+        "previous_status": existing_app.get("status") if existing_app else None,
+        "note": notes_txt or f"Tracked from Jobs & Internships ({app_status})",
+        "changed_by": "Student",
+        "changed_at": now,
+    })
+    raw_type = str(job.get("opportunity_type") or job.get("job_type") or "").lower()
+    app_type = "Internship" if "intern" in raw_type else "Job"
+
     await db.applications.update_one(
         {"user_id": user_id, "job_id": job_id},
         {
@@ -669,10 +683,19 @@ async def apply_to_job(
                 "job_id": job_id,
                 "job_title": job.get("title", ""),
                 "company_name": job.get("company_name", ""),
+                "job_description": job.get("description", ""),
+                "application_type": app_type,
+                "application_url": job.get("external_url", "") or job.get("original_listing_url", ""),
+                "location": job.get("location", ""),
+                "salary": job.get("stipend", "") or job.get("salary", ""),
+                "applied_date": now.date().isoformat(),
                 "resume_id": payload.resume_id if payload else None,
-                "notes": payload.notes if payload else "",
+                "notes": notes_txt,
                 "status": app_status,
-                "applied_at": now,
+                "source": "campus_placement" if job.get("college_id") else "bimba_jobs",
+                "status_history": history,
+                "applied_at": existing_app.get("applied_at", now) if existing_app else now,
+                "created_at": existing_app.get("created_at", now) if existing_app else now,
                 "updated_at": now,
             }
         },
@@ -693,8 +716,24 @@ async def update_application_status(
     if not existing:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Application not found.")
     now = datetime.now(timezone.utc)
+    history = list(existing.get("status_history") or [])
+    history.append({
+        "id": str(ObjectId()),
+        "status": payload.status,
+        "previous_status": existing.get("status"),
+        "note": payload.notes or f"Updated from Jobs & Internships ({payload.status})",
+        "changed_by": "Student",
+        "changed_at": now,
+    })
     await db.applications.update_one(
         {"_id": existing["_id"]},
-        {"$set": {"status": payload.status, "notes": payload.notes, "updated_at": now}},
+        {
+            "$set": {
+                "status": payload.status,
+                "notes": payload.notes,
+                "status_history": history,
+                "updated_at": now,
+            }
+        },
     )
     return {"job_id": job_id, "status": payload.status, "notes": payload.notes}

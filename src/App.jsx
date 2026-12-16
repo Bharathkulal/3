@@ -17,6 +17,8 @@ const LoginPage = lazy(() => import('./components/LoginPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const ResumePage = lazy(() => import('./pages/ResumePage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
+const ApplicationsPage = lazy(() => import('./pages/ApplicationsPage'));
+const ApplicationDetailPage = lazy(() => import('./pages/ApplicationDetailPage'));
 const CompaniesPage = lazy(() => import('./pages/CompaniesPage'));
 const AIAssistantPage = lazy(() => import('./pages/AIAssistantPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -207,6 +209,30 @@ function AppRoutesShell() {
                 onLogout={handleLogout}
               >
                 <JobsPage user={currentUser} onNavigate={navigateTo} />
+              </StudentProtectedShell>
+            }
+          />
+          <Route
+            path="/applications"
+            element={
+              <StudentProtectedShell
+                currentUser={currentUser}
+                onNavigate={navigateTo}
+                onLogout={handleLogout}
+              >
+                <ApplicationsPage user={currentUser} onNavigate={navigateTo} />
+              </StudentProtectedShell>
+            }
+          />
+          <Route
+            path="/applications/:applicationId"
+            element={
+              <StudentProtectedShell
+                currentUser={currentUser}
+                onNavigate={navigateTo}
+                onLogout={handleLogout}
+              >
+                <ApplicationDetailPage user={currentUser} onNavigate={navigateTo} />
               </StudentProtectedShell>
             }
           />

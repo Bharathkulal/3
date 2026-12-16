@@ -2457,8 +2457,27 @@ async def update_opportunity_student_application(
 
     student_uid = str(app_doc.get("user_id") or "")
     now = datetime.now(timezone.utc)
+    history = list(app_doc.get("status_history") or [])
+    if not history and app_doc.get("status"):
+        history.append({
+            "id": str(ObjectId()),
+            "status": str(app_doc.get("status") or "Applied"),
+            "previous_status": None,
+            "note": str(app_doc.get("notes") or "Application submitted"),
+            "changed_by": "Student",
+            "changed_at": app_doc.get("applied_at") or now,
+        })
+    history.append({
+        "id": str(ObjectId()),
+        "status": payload.status,
+        "previous_status": str(app_doc.get("status") or "Applied"),
+        "note": payload.reason.strip() or f"Updated by Placement Officer to '{payload.status}'",
+        "changed_by": "Placement Officer",
+        "changed_at": now,
+    })
     upd: Dict[str, Any] = {
         "status": payload.status,
+        "status_history": history,
         "updated_at": now,
     }
     if payload.status == "Rejected":

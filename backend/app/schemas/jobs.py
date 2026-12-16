@@ -221,12 +221,27 @@ class JobSyncResponse(BaseModel):
     sources_status: List[JobProviderStatus] = Field(default_factory=list)
 
 
+ApplicationPipelineOrLegacyStatus = Literal[
+    "Interested",
+    "Applied",
+    "Under Review",
+    "Shortlisted",
+    "Assessment",
+    "Interview Scheduled",
+    "Selected",
+    "Rejected",
+    "Withdrawn",
+    "Interviewing",
+    "Offer",
+]
+
+
 class ApplyRequest(BaseModel):
     resume_id: Optional[str] = None
     notes: str = ""
-    status: Literal["Applied", "Interviewing", "Offer", "Rejected"] = "Applied"
+    status: ApplicationPipelineOrLegacyStatus = "Applied"
 
 
 class UpdateApplicationRequest(BaseModel):
-    status: Literal["Applied", "Interviewing", "Offer", "Rejected"]
+    status: ApplicationPipelineOrLegacyStatus
     notes: str = ""

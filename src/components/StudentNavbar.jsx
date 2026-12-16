@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Sparkles, LogOut, Bell, X, Check } from 'lucide-react';
+import { Sparkles, LogOut, Bell, X, Check, Briefcase } from 'lucide-react';
 import collegeLogo from '../assets/college-logo.jpg';
 import { dashboardApi } from '../services/careerApi';
 
@@ -43,7 +43,13 @@ export default function StudentNavbar({
       }
     }
     setNotifOpen(false);
-    if (onNavigate) onNavigate('/jobs');
+    if (onNavigate) {
+      if (item.application_id) {
+        onNavigate(`/applications/${item.application_id}`);
+      } else {
+        onNavigate('/jobs');
+      }
+    }
   };
   const studentName = user?.name || 'Admin Student';
   const studentRole = user?.program || 'BCA AI-ML (2026 Batch)';
@@ -52,6 +58,7 @@ export default function StudentNavbar({
     { label: 'Home', route: '/home' },
     { label: 'Resume', route: '/resume' },
     { label: 'Jobs', route: '/jobs' },
+    { label: 'Applications', route: '/applications' },
     { label: 'Companies', route: '/companies' },
     { label: 'Profile', route: '/profile' },
   ];
@@ -92,7 +99,9 @@ export default function StudentNavbar({
           {/* Desktop Navigation Links */}
           <nav className="hidden md:flex items-center gap-1 text-xs font-semibold text-[#A1A1A1]">
             {navLinks.map((tab) => {
-              const isActive = activeRoute === tab.route;
+              const isActive =
+                activeRoute === tab.route ||
+                (tab.route !== '/home' && activeRoute.startsWith(`${tab.route}/`));
               return (
                 <button
                   key={tab.route}
@@ -123,6 +132,21 @@ export default function StudentNavbar({
               Dr. B. B. Hegde Placement
             </span>
           </div>
+
+          {/* Mobile Quick Link to Application Tracker */}
+          <button
+            type="button"
+            onClick={() => onNavigate && onNavigate('/applications')}
+            aria-label="My Applications"
+            title="My Applications Tracker"
+            className={`md:hidden p-2 rounded-xl border transition-colors cursor-pointer ${
+              activeRoute.startsWith('/applications')
+                ? 'bg-[#F97316] border-[#EA580C] text-white'
+                : 'bg-[#121212] border-[#292929] text-[#E5C34B] hover:border-[#E5C34B]/40'
+            }`}
+          >
+            <Briefcase className="w-4 h-4" />
+          </button>
 
           {/* Campus Notifications Bell */}
           <div className="relative">

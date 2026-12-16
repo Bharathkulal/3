@@ -480,7 +480,7 @@ export default function JobDetailsModal({
                   onChange={(e) => setAppStatus(e.target.value)}
                   className="bg-[#0B0B0B] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 >
-                  {['Applied', 'Interviewing', 'Offer', 'Rejected'].map((st) => (
+                  {['Interested', 'Applied', 'Under Review', 'Shortlisted', 'Assessment', 'Interview Scheduled', 'Selected', 'Rejected', 'Withdrawn'].map((st) => (
                     <option key={st} value={st}>
                       {st}
                     </option>
@@ -494,7 +494,17 @@ export default function JobDetailsModal({
                   className="sm:col-span-2 bg-[#0B0B0B] border border-[#262626] rounded-xl px-3 py-2 text-xs text-white outline-none"
                 />
               </div>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                {!job.is_applied && (
+                  <button
+                    type="button"
+                    disabled={busyJobId === job.id}
+                    onClick={() => onTrackApplication(job, 'Interested', notes)}
+                    className="px-3.5 py-2 rounded-xl bg-[#181818] hover:bg-[#222222] border border-[#333333] text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Save to Tracker (Interested)
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={busyJobId === job.id}
@@ -505,7 +515,7 @@ export default function JobDetailsModal({
                   }
                   className="px-4 py-2 rounded-xl bg-[#26231C] border border-[#D6B46A]/45 text-xs font-semibold text-[#D6B46A] cursor-pointer"
                 >
-                  {job.is_applied ? 'Update Tracking Status' : 'Mark as Applied'}
+                  {job.is_applied ? 'Update Tracking Status' : 'Save & Track Application'}
                 </button>
               </div>
             </div>

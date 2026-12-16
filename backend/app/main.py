@@ -19,6 +19,7 @@ from app.db.mongodb import connect_to_mongo, close_mongo_connection, get_databas
 from app.db.indexes import create_indexes
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.auth import ensure_test_placement_officer_account, ensure_test_user_account
+from app.api.v1.endpoints.applications import router as applications_router
 from app.api.v1.endpoints.placement import router as placement_router
 
 # Configure logging
@@ -147,6 +148,7 @@ async def health_check(db: AsyncIOMotorDatabase = Depends(get_database)):
     }
 
 
-# ── Mount API v1 Routers & Direct Placement Portal Router (/api/placement/*) ──
+# ── Mount API v1 Routers & Direct Placement / Applications Routers ──
 app.include_router(api_router)
+app.include_router(applications_router, prefix="/api")
 app.include_router(placement_router, prefix="/api")

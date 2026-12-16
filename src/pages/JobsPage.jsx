@@ -241,6 +241,15 @@ export default function JobsPage() {
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
+            onClick={() => onNavigate && onNavigate('/applications')}
+            className="flex-1 sm:flex-initial px-4 py-3 rounded-xl bg-[#1C1C1C] hover:bg-[#252525] border border-[#333] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Briefcase className="w-4 h-4 text-[#D6B46A]" />
+            <span>My Applications</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setPrefsModalOpen(true)}
             className="flex-1 sm:flex-initial px-4 py-3 rounded-xl bg-[#1C1C1C] hover:bg-[#252525] border border-[#333] text-xs font-semibold text-white inline-flex items-center justify-center gap-2 cursor-pointer"
           >

@@ -181,6 +181,7 @@ class NotificationItemOut(BaseModel):
     message: str = ""
     category: str = "opportunity"
     opportunity_id: Optional[str] = None
+    application_id: Optional[str] = None
     is_read: bool = False
     created_at: str = ""
 
@@ -195,7 +196,13 @@ async def get_student_notifications(
     current_user: dict = Depends(get_current_user),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
+    from app.services.applications_service import dispatch_due_application_notifications
+
     user_id = str(current_user["_id"])
+    try:
+        await dispatch_due_application_notifications(db, user_id)
+    except Exception:
+        pass
     raw_items = [
         n async for n in db.notifications.find({"user_id": user_id}).sort("created_at", -1).limit(30)
     ]
@@ -213,6 +220,7 @@ async def get_student_notifications(
                 message=str(n.get("message") or ""),
                 category=str(n.get("category") or "opportunity"),
                 opportunity_id=str(n["opportunity_id"]) if n.get("opportunity_id") else None,
+                application_id=str(n["application_id"]) if n.get("application_id") else None,
                 is_read=is_rd,
                 created_at=ca.isoformat() if hasattr(ca, "isoformat") else str(ca or ""),
             )

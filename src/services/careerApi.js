@@ -216,3 +216,106 @@ export const companiesApi = {
     return careerRequest(`/api/v1/companies/${qs}`);
   },
 };
+
+export const applicationsApi = {
+  getAnalytics() {
+    return careerRequest('/api/applications/analytics');
+  },
+
+  list(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        qs.set(k, String(v));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return careerRequest(`/api/applications${suffix}`);
+  },
+
+  getDetail(applicationId) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}`);
+  },
+
+  create(payload) {
+    return careerRequest('/api/applications', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  trackFromJob(jobId, payload = { status: 'Interested', notes: '' }) {
+    return careerRequest(`/api/applications/from-job/${encodeURIComponent(jobId)}`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  update(applicationId, payload) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  remove(applicationId) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  updateStatus(applicationId, payload) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  addInterview(applicationId, payload) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}/interviews`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateInterview(applicationId, interviewId, payload) {
+    return careerRequest(
+      `/api/applications/${encodeURIComponent(applicationId)}/interviews/${encodeURIComponent(interviewId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  deleteInterview(applicationId, interviewId) {
+    return careerRequest(
+      `/api/applications/${encodeURIComponent(applicationId)}/interviews/${encodeURIComponent(interviewId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  addReminder(applicationId, payload) {
+    return careerRequest(`/api/applications/${encodeURIComponent(applicationId)}/reminders`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateReminder(applicationId, reminderId, payload) {
+    return careerRequest(
+      `/api/applications/${encodeURIComponent(applicationId)}/reminders/${encodeURIComponent(reminderId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  deleteReminder(applicationId, reminderId) {
+    return careerRequest(
+      `/api/applications/${encodeURIComponent(applicationId)}/reminders/${encodeURIComponent(reminderId)}`,
+      { method: 'DELETE' }
+    );
+  },
+};

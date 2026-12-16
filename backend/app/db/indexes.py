@@ -115,6 +115,11 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         [("user_id", ASCENDING), ("job_id", ASCENDING)],
         name="idx_applications_user_job"
     )
+    await _safe_create_index(
+        db.applications,
+        [("user_id", ASCENDING), ("applied_at", DESCENDING)],
+        name="idx_applications_user_applied_at",
+    )
     await _safe_create_index(db.applications, [("status", ASCENDING)], name="idx_applications_status")
     await _safe_create_index(db.applications, [("applied_at", DESCENDING)], name="idx_applications_applied_at")
 
