@@ -249,7 +249,7 @@ async def _compute_year_metrics(
                 participating_ids.add(sid_str)
 
         drv_status = str(drv.get("status") or "upcoming").strip().lower()
-        if drv_status in ("upcoming", "ongoing", "active"):
+        if drv_status in ("upcoming", "ongoing", "active", "registration open", "registration closed"):
             active_drives += 1
             dt_val = drv.get("drive_date")
             dl_val = drv.get("registration_deadline")

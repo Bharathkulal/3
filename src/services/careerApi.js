@@ -195,6 +195,17 @@ export const jobsApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  getCampusDrives() {
+    return careerRequest('/api/v1/jobs/campus-drives');
+  },
+
+  registerCampusDrive(driveId, payload = {}) {
+    return careerRequest(`/api/v1/jobs/campus-drives/${encodeURIComponent(driveId)}/register`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const profileApi = {

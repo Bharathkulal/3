@@ -179,6 +179,17 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         name="idx_drives_college_year_date",
     )
     await _safe_create_index(
+        db.placement_drive_registrations,
+        [("drive_id", ASCENDING), ("student_id", ASCENDING)],
+        unique=True,
+        name="idx_drive_regs_drive_student_unique",
+    )
+    await _safe_create_index(
+        db.placement_drive_registrations,
+        [("college_id", ASCENDING), ("drive_id", ASCENDING)],
+        name="idx_drive_regs_college_drive",
+    )
+    await _safe_create_index(
         db.placement_offers,
         [("college_id", ASCENDING), ("academic_year", ASCENDING), ("student_id", ASCENDING)],
         name="idx_offers_college_year_student",
@@ -187,6 +198,27 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         db.placement_activities,
         [("college_id", ASCENDING), ("academic_year", ASCENDING), ("created_at", DESCENDING)],
         name="idx_activities_college_year_created",
+    )
+    await _safe_create_index(
+        db.placement_interviews,
+        [("college_id", ASCENDING), ("interview_date", ASCENDING), ("start_time", ASCENDING)],
+        name="idx_interviews_college_date_time",
+    )
+    await _safe_create_index(
+        db.placement_interview_participants,
+        [("interview_id", ASCENDING), ("student_id", ASCENDING)],
+        unique=True,
+        name="idx_interview_parts_unique",
+    )
+    await _safe_create_index(
+        db.placement_interview_participants,
+        [("college_id", ASCENDING), ("student_id", ASCENDING)],
+        name="idx_interview_parts_college_student",
+    )
+    await _safe_create_index(
+        db.placement_interview_evaluations,
+        [("interview_id", ASCENDING), ("student_id", ASCENDING)],
+        name="idx_interview_evals_interview_student",
     )
 
     logger.info("✅ All database indexes created successfully.")

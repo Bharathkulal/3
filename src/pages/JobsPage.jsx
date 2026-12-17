@@ -63,6 +63,8 @@ export default function JobsPage() {
 
   const [selectedJob, setSelectedJob] = useState(null);
   const [busyJobId, setBusyJobId] = useState(null);
+  const [campusDrives, setCampusDrives] = useState([]);
+  const [busyDriveId, setBusyDriveId] = useState(null);
 
   const buildQueryParams = (autoSync = true) => {
     const params = {
@@ -104,14 +106,16 @@ export default function JobsPage() {
 
   const loadMetadata = async () => {
     try {
-      const [intelRes, prefsRes, srcRes] = await Promise.allSettled([
+      const [intelRes, prefsRes, srcRes, drvRes] = await Promise.allSettled([
         jobsApi.getIntelligence(),
         jobsApi.getPreferences(),
         jobsApi.getSourcesStatus(),
+        jobsApi.getCampusDrives(),
       ]);
       if (intelRes.status === 'fulfilled') setIntelligence(intelRes.value);
       if (prefsRes.status === 'fulfilled') setPreferences(prefsRes.value);
       if (srcRes.status === 'fulfilled') setSourcesStatus(srcRes.value || []);
+      if (drvRes.status === 'fulfilled') setCampusDrives(drvRes.value?.items || []);
     } catch {
       // non-fatal
     }
@@ -217,6 +221,32 @@ export default function JobsPage() {
       setError(err.message || 'Failed to update application status.');
     } finally {
       setBusyJobId(null);
+    }
+  };
+
+  const handleRegisterCampusDrive = async (drv) => {
+    setBusyDriveId(drv.id);
+    setError('');
+    try {
+      const res = await jobsApi.registerCampusDrive(drv.id, {});
+      setCampusDrives((prev) =>
+        prev.map((d) =>
+          d.id === drv.id
+            ? {
+                ...d,
+                is_registered: true,
+                application_status: res.application_status || 'Submitted',
+                current_round_name: res.current_round_name || 'Application Submitted',
+                eligibility_status: res.eligibility_status || d.eligibility_status,
+              }
+            : d
+        )
+      );
+      setSyncNotice(`Registered for campus drive: ${drv.company_name} — ${drv.job_role}.`);
+    } catch (err) {
+      setError(err.message || 'Unable to register for campus placement drive.');
+    } finally {
+      setBusyDriveId(null);
     }
   };
 
@@ -399,6 +429,66 @@ export default function JobsPage() {
       {syncNotice && (
         <div className="p-3.5 rounded-xl bg-[#131C14] border border-emerald-500/40 text-emerald-300 text-xs">
           {syncNotice}
+        </div>
+      )}
+
+      {campusDrives.length > 0 && (
+        <div className="rounded-2xl bg-[#161616] border border-[#D6B46A]/35 p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[10px] font-mono uppercase tracking-wider text-[#D6B46A]">
+                CAMPUS PLACEMENT DRIVES
+              </span>
+              <h2 className="text-sm sm:text-base font-bold text-white">
+                Published College Drives ({campusDrives.length})
+              </h2>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {campusDrives.map((drv) => (
+              <div
+                key={drv.id}
+                className="rounded-xl bg-[#101010] border border-[#262626] p-3.5 flex flex-col justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white">{drv.drive_title}</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D6B46A]/15 text-[#D6B46A] border border-[#D6B46A]/35 font-semibold">
+                      {drv.status}
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-[#A0A0A0]">
+                    {drv.company_name} • {drv.job_role} • {drv.salary_package || 'Package TBD'}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-[10px] pt-1">
+                    <span className="px-2 py-0.5 rounded bg-[#1A1A1A] border border-[#2E2E2E] text-[#D4D4D4]">
+                      Eligibility: {drv.eligibility_status}
+                    </span>
+                    {drv.registration_deadline && (
+                      <span className="text-[#8E8E8E]">Deadline: {drv.registration_deadline}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#222222]">
+                  {drv.is_registered ? (
+                    <span className="text-[11px] text-emerald-400 font-semibold inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {drv.application_status} ({drv.current_round_name})
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={busyDriveId === drv.id}
+                      onClick={() => handleRegisterCampusDrive(drv)}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#D6B46A] hover:bg-[#E4C680] text-black text-xs font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      {busyDriveId === drv.id ? 'Registering...' : 'Register for Drive'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

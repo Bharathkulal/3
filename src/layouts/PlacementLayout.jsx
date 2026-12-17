@@ -41,7 +41,7 @@ const NAV_SECTIONS = [
     items: [
       { label: 'Companies', to: '/placement/companies', icon: Building2, live: true },
       { label: 'Jobs & Internships', to: '/placement/opportunities', icon: Briefcase, live: true },
-      { label: 'Placement Drives', to: '/placement/drives', icon: CalendarRange, live: false },
+      { label: 'Placement Drives', to: '/placement/drives', icon: CalendarRange, live: true },
       { label: 'Applications', to: '/placement/applications', icon: FileSpreadsheet, live: false },
       { label: 'Shortlisting', to: '/placement/shortlisting', icon: ListChecks, live: false },
       { label: 'Results', to: '/placement/results', icon: Award, live: false },

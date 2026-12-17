@@ -433,4 +433,216 @@ export const placementApi = {
     a.remove();
     window.URL.revokeObjectURL(url);
   },
+
+  // ── Placement Drives Management (`/placement/drives`) ───────────────────────
+
+  async _downloadAuthFile(path, fallbackFilename) {
+    const token = getAuthToken();
+    if (!token) {
+      throw new ApiError('Please sign in to access the Placement Officer Portal.', 401);
+    }
+    const res = await fetch(`${API_BASE_URL}${path}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      clearSession();
+      throw new ApiError('Your session has expired. Please sign in again.', 401);
+    }
+    if (!res.ok) {
+      throw new ApiError(`Export failed (${res.status})`, res.status);
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || fallbackFilename;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  getDrives(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '' && val !== 'all') {
+        qs.set(key, String(val));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return placementRequest(`/api/placement/drives${suffix}`);
+  },
+
+  getDriveDetail(driveId) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}`);
+  },
+
+  createDrive(payload) {
+    return placementRequest('/api/placement/drives', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateDrive(driveId, payload) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteDrive(driveId) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  publishDrive(driveId, publish = true, notifyEligibleStudents = true) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/publish`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        publish,
+        notify_eligible_students: notifyEligibleStudents,
+      }),
+    });
+  },
+
+  overrideDriveStatus(driveId, status, reason = '', manualOverride = true) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, reason, manual_override: manualOverride }),
+    });
+  },
+
+  duplicateDrive(driveId) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/duplicate`, {
+      method: 'POST',
+    });
+  },
+
+  notifyDriveClosingSoon(driveId) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/notify-closing-soon`, {
+      method: 'POST',
+    });
+  },
+
+  registerDriveApplicant(driveId, studentId, notes = '') {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/applicants`, {
+      method: 'POST',
+      body: JSON.stringify({ student_id: studentId, notes }),
+    });
+  },
+
+  updateDriveApplicantStatus(driveId, studentId, applicationStatus, remarks = '') {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/applicants/${encodeURIComponent(studentId)}/status`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ application_status: applicationStatus, remarks }),
+      }
+    );
+  },
+
+  bulkUpdateDriveApplicants(driveId, studentIds, applicationStatus, remarks = '') {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/applicants/bulk-update`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          student_ids: studentIds,
+          application_status: applicationStatus,
+          remarks,
+        }),
+      }
+    );
+  },
+
+  addDriveRound(driveId, payload) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/rounds`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateDriveRound(driveId, roundId, payload) {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/rounds/${encodeURIComponent(roundId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  deleteDriveRound(driveId, roundId) {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/rounds/${encodeURIComponent(roundId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  updateDriveRoundResults(driveId, roundId, entries) {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/rounds/${encodeURIComponent(roundId)}/results`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ entries }),
+      }
+    );
+  },
+
+  saveDriveResultsBatch(driveId, results) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/results`, {
+      method: 'POST',
+      body: JSON.stringify({ results }),
+    });
+  },
+
+  updateSingleDriveResult(driveId, studentId, payload) {
+    return placementRequest(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/results/${encodeURIComponent(studentId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  publishDriveFinalResults(driveId) {
+    return placementRequest(`/api/placement/drives/${encodeURIComponent(driveId)}/results/publish`, {
+      method: 'POST',
+    });
+  },
+
+  getDrivesCompanyWiseAnalytics() {
+    return placementRequest('/api/placement/drives/analytics/company-wise');
+  },
+
+  getDrivesSelectionStatistics() {
+    return placementRequest('/api/placement/drives/analytics/selection-statistics');
+  },
+
+  exportDriveApplicantsCsv(driveId) {
+    return this._downloadAuthFile(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/applicants/export`,
+      'drive_applicants.csv'
+    );
+  },
+
+  exportDriveResults(driveId, format = 'csv') {
+    return this._downloadAuthFile(
+      `/api/placement/drives/${encodeURIComponent(driveId)}/results/export?format=${encodeURIComponent(format)}`,
+      `drive_results.${format}`
+    );
+  },
+
+  exportCompanyWiseDriveReport() {
+    return this._downloadAuthFile(
+      '/api/placement/drives/company-wise-report/export',
+      'Company_Wise_Drive_Selection_Report.csv'
+    );
+  },
 };

@@ -525,6 +525,62 @@ async def list_jobs(
     )
 
 
+# ── Student Campus Placement Drives (`/api/v1/jobs/campus-drives`) ─────────────
+
+@router.get("/campus-drives")
+async def get_student_campus_drives(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    from app.services.placement_drives_service import list_published_drives_for_student
+    return {"items": await list_published_drives_for_student(db, current_user)}
+
+
+@router.post("/campus-drives/{drive_id}/register", status_code=status.HTTP_201_CREATED)
+async def student_register_campus_drive(
+    drive_id: str,
+    payload: Optional[ApplyRequest] = None,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    from app.schemas.placement_drives import DriveRegisterStudentPayload
+    from app.services.placement_drives_service import register_student_in_drive
+
+    user_id = str(current_user["_id"])
+    prof = await db.user_profiles.find_one({"user_id": user_id}) or {}
+    stu_cid = str(current_user.get("college_id") or prof.get("college_id") or "").strip()
+    stu_cname = str(current_user.get("college_name") or prof.get("college") or "").strip()
+    drive_doc = await db.placement_drives.find_one({"_id": _resolve_oid(drive_id)})
+    if not drive_doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Placement drive not found.")
+    if not belongs_to_college(
+        stu_cid,
+        stu_cname,
+        str(drive_doc.get("college_id") or ""),
+        str(drive_doc.get("college_name") or ""),
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This placement drive belongs to another institution.",
+        )
+
+    reg_payload = DriveRegisterStudentPayload(
+        student_id=user_id,
+        resume_id=payload.resume_id if payload else None,
+        notes=payload.notes if payload else "",
+    )
+    return await register_student_in_drive(
+        db=db,
+        drive_doc=drive_doc,
+        college_id=str(drive_doc.get("college_id") or stu_cid),
+        college_name=str(drive_doc.get("college_name") or stu_cname),
+        student_id=user_id,
+        payload=reg_payload,
+        actor_name=str(current_user.get("full_name") or "Student"),
+        bypass_open_check=False,
+    )
+
+
 # ── Item-Scoped Routes (`/{job_id}`) ─────────────────────────────────────────
 
 @router.get("/{job_id}", response_model=JobOut)
