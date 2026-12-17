@@ -536,6 +536,15 @@ async def get_student_campus_drives(
     return {"items": await list_published_drives_for_student(db, current_user)}
 
 
+@router.get("/campus-interviews")
+async def get_student_campus_interviews(
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    from app.services.placement_interviews_service import list_student_own_interviews
+    return {"items": await list_student_own_interviews(db, current_user)}
+
+
 @router.post("/campus-drives/{drive_id}/register", status_code=status.HTTP_201_CREATED)
 async def student_register_campus_drive(
     drive_id: str,
