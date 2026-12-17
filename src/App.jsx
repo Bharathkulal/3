@@ -33,6 +33,8 @@ const PlacementOpportunitiesPage = lazy(() => import('./pages/placement/Placemen
 const PlacementOpportunityDetailPage = lazy(() => import('./pages/placement/PlacementOpportunityDetailPage'));
 const PlacementDrivesPage = lazy(() => import('./pages/placement/PlacementDrivesPage'));
 const PlacementDriveDetailPage = lazy(() => import('./pages/placement/PlacementDriveDetailPage'));
+const PlacementInterviewsPage = lazy(() => import('./pages/placement/PlacementInterviewsPage'));
+const PlacementInterviewDetailPage = lazy(() => import('./pages/placement/PlacementInterviewDetailPage'));
 const PlacementProfilePage = lazy(() => import('./pages/placement/PlacementProfilePage'));
 const PlacementSettingsPage = lazy(() => import('./pages/placement/PlacementSettingsPage'));
 const PlacementComingSoonPage = lazy(() => import('./pages/placement/PlacementComingSoonPage'));
@@ -300,6 +302,8 @@ function AppRoutesShell() {
             <Route path="opportunities/:opportunityId" element={<PlacementOpportunityDetailPage />} />
             <Route path="drives" element={<PlacementDrivesPage />} />
             <Route path="drives/:driveId" element={<PlacementDriveDetailPage />} />
+            <Route path="interviews" element={<PlacementInterviewsPage />} />
+            <Route path="interviews/:interviewId" element={<PlacementInterviewDetailPage />} />
             <Route path="applications" element={<PlacementComingSoonPage title="Applications" />} />
             <Route path="shortlisting" element={<PlacementComingSoonPage title="Shortlisting" />} />
             <Route path="results" element={<PlacementComingSoonPage title="Results" />} />

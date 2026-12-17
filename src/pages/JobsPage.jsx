@@ -64,6 +64,7 @@ export default function JobsPage() {
   const [selectedJob, setSelectedJob] = useState(null);
   const [busyJobId, setBusyJobId] = useState(null);
   const [campusDrives, setCampusDrives] = useState([]);
+  const [campusInterviews, setCampusInterviews] = useState([]);
   const [busyDriveId, setBusyDriveId] = useState(null);
 
   const buildQueryParams = (autoSync = true) => {
@@ -106,16 +107,18 @@ export default function JobsPage() {
 
   const loadMetadata = async () => {
     try {
-      const [intelRes, prefsRes, srcRes, drvRes] = await Promise.allSettled([
+      const [intelRes, prefsRes, srcRes, drvRes, ivRes] = await Promise.allSettled([
         jobsApi.getIntelligence(),
         jobsApi.getPreferences(),
         jobsApi.getSourcesStatus(),
         jobsApi.getCampusDrives(),
+        jobsApi.getCampusInterviews(),
       ]);
       if (intelRes.status === 'fulfilled') setIntelligence(intelRes.value);
       if (prefsRes.status === 'fulfilled') setPreferences(prefsRes.value);
       if (srcRes.status === 'fulfilled') setSourcesStatus(srcRes.value || []);
       if (drvRes.status === 'fulfilled') setCampusDrives(drvRes.value?.items || []);
+      if (ivRes.status === 'fulfilled') setCampusInterviews(ivRes.value?.items || []);
     } catch {
       // non-fatal
     }
@@ -488,6 +491,82 @@ export default function JobsPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {campusInterviews.length > 0 && (
+        <div className="rounded-2xl bg-[#161616] border border-[#D6B46A]/35 p-4 sm:p-5 space-y-3">
+          <div>
+            <span className="text-[10px] font-mono uppercase tracking-wider text-[#D6B46A]">
+              SCHEDULED CAMPUS INTERVIEWS
+            </span>
+            <h2 className="text-sm sm:text-base font-bold text-white">
+              Your Assigned Interviews ({campusInterviews.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {campusInterviews.map((iv) => {
+              const link = safeExternalUrl(iv.meeting_link);
+              return (
+                <div
+                  key={iv.id}
+                  className="rounded-xl bg-[#101010] border border-[#262626] p-3.5 flex flex-col justify-between gap-2.5"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white">{iv.interview_title}</span>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D6B46A]/15 text-[#D6B46A] border border-[#D6B46A]/35 font-semibold">
+                        {iv.status}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#A0A0A0]">
+                      {iv.company_name} • {iv.job_role} • {iv.interview_round}
+                    </div>
+                    <div className="text-[11px] text-[#D4D4D4]">
+                      {iv.interview_date} ({iv.start_time} – {iv.end_time}) • {iv.interview_mode}
+                      {iv.interview_venue ? ` • ${iv.interview_venue}` : ''}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 text-[10px] pt-1">
+                      <span className="px-2 py-0.5 rounded bg-[#1A1A1A] border border-[#2E2E2E] text-[#D4D4D4]">
+                        Attendance: {iv.attendance_status}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-[#1A1A1A] border border-[#2E2E2E] text-[#D6B46A]">
+                        Outcome: {iv.result_status}
+                      </span>
+                    </div>
+                    {iv.instructions && (
+                      <p className="text-[10px] text-[#9A9A9A] pt-1">Note: {iv.instructions}</p>
+                    )}
+                    {iv.results_published && iv.result_remarks && (
+                      <p className="text-[10px] text-emerald-300 pt-0.5">Remarks: {iv.result_remarks}</p>
+                    )}
+                    {Array.isArray(iv.published_feedback) && iv.published_feedback.length > 0 && (
+                      <div className="mt-1.5 p-2 rounded-lg bg-[#161616] border border-[#2A2A2A] text-[10px] text-[#C4C4C4] space-y-0.5">
+                        {iv.published_feedback.map((fb, idx) => (
+                          <div key={idx}>
+                            <strong className="text-white">{fb.interviewer_name}:</strong> {fb.average_score}/5 ({fb.final_recommendation})
+                            {fb.improvement_suggestions ? ` — ${fb.improvement_suggestions}` : ''}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {link && (
+                    <div className="pt-2 border-t border-[#222222]">
+                      <a
+                        href={link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D6B46A] hover:bg-[#E4C680] text-black text-xs font-bold"
+                      >
+                        Join Interview <ExternalLink className="w-3 h-3" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

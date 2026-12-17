@@ -645,4 +645,185 @@ export const placementApi = {
       'Company_Wise_Drive_Selection_Report.csv'
     );
   },
+
+  // ── Interview Management (`/placement/interviews`) ──────────────────────────
+
+  getInterviews(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '' && val !== 'all') {
+        qs.set(key, String(val));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return placementRequest(`/api/placement/interviews${suffix}`);
+  },
+
+  getInterviewDetail(interviewId) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}`);
+  },
+
+  createInterview(payload) {
+    return placementRequest('/api/placement/interviews', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateInterview(interviewId, payload) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteInterview(interviewId) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  overrideInterviewStatus(interviewId, status, reason = '', manualOverride = true) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, reason, manual_override: manualOverride }),
+    });
+  },
+
+  rescheduleInterview(interviewId, payload) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/reschedule`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  sendInterviewReminders(interviewId) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/notify`, {
+      method: 'POST',
+    });
+  },
+
+  addInterviewParticipants(interviewId, studentIds, notifyStudents = true) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/participants`, {
+      method: 'POST',
+      body: JSON.stringify({ student_ids: studentIds, notify_students: notifyStudents }),
+    });
+  },
+
+  removeInterviewParticipant(interviewId, studentId) {
+    return placementRequest(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/participants/${encodeURIComponent(studentId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  addInterviewPanelMember(interviewId, payload) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/panel`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  removeInterviewPanelMember(interviewId, interviewerId) {
+    return placementRequest(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/panel/${encodeURIComponent(interviewerId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  markSingleAttendance(interviewId, studentId, attendanceStatus, remarks = '') {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/attendance`, {
+      method: 'POST',
+      body: JSON.stringify({
+        student_id: studentId,
+        attendance_status: attendanceStatus,
+        remarks,
+      }),
+    });
+  },
+
+  markBulkAttendance(interviewId, studentIds, attendanceStatus, remarks = '') {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/attendance/bulk`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        student_ids: studentIds,
+        attendance_status: attendanceStatus,
+        remarks,
+      }),
+    });
+  },
+
+  submitInterviewEvaluation(interviewId, payload) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/evaluations`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateInterviewEvaluation(interviewId, evaluationId, payload) {
+    return placementRequest(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/evaluations/${encodeURIComponent(evaluationId)}`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+
+  saveInterviewResultsBatch(interviewId, entries) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/results`, {
+      method: 'POST',
+      body: JSON.stringify({ entries }),
+    });
+  },
+
+  updateSingleInterviewResult(interviewId, studentId, resultStatus, remarks = '') {
+    return placementRequest(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/results/${encodeURIComponent(studentId)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ result_status: resultStatus, remarks }),
+      }
+    );
+  },
+
+  publishInterviewResults(interviewId, publishFeedbackToStudents = false, notifyStudents = true) {
+    return placementRequest(`/api/placement/interviews/${encodeURIComponent(interviewId)}/results/publish`, {
+      method: 'POST',
+      body: JSON.stringify({
+        publish_feedback_to_students: publishFeedbackToStudents,
+        notify_students: notifyStudents,
+      }),
+    });
+  },
+
+  getInterviewsPerformanceAnalytics() {
+    return placementRequest('/api/placement/interviews/analytics/performance');
+  },
+
+  getStudentInterviewsDirectory(search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return placementRequest(`/api/placement/interviews/participants/directory${qs}`);
+  },
+
+  exportInterviewAttendance(interviewId, format = 'csv') {
+    return this._downloadAuthFile(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/attendance/export?format=${encodeURIComponent(format)}`,
+      `interview_attendance.${format}`
+    );
+  },
+
+  exportInterviewResults(interviewId, format = 'csv') {
+    return this._downloadAuthFile(
+      `/api/placement/interviews/${encodeURIComponent(interviewId)}/results/export?format=${encodeURIComponent(format)}`,
+      `interview_results.${format}`
+    );
+  },
+
+  exportCollegeInterviewReports(format = 'csv') {
+    return this._downloadAuthFile(
+      `/api/placement/interviews/reports/export?format=${encodeURIComponent(format)}`,
+      `Campus_Interview_Report.${format}`
+    );
+  },
 };

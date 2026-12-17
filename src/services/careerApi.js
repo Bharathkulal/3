@@ -206,6 +206,10 @@ export const jobsApi = {
       body: JSON.stringify(payload),
     });
   },
+
+  getCampusInterviews() {
+    return careerRequest('/api/v1/jobs/campus-interviews');
+  },
 };
 
 export const profileApi = {
