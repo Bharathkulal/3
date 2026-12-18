@@ -26,6 +26,7 @@ from app.api.v1.endpoints.placement_announcements import officer_router as place
 from app.api.v1.endpoints.placement_announcements import student_router as student_announcements_router
 from app.api.v1.endpoints.placement_drives import router as placement_drives_router
 from app.api.v1.endpoints.placement_interviews import router as placement_interviews_router
+from app.api.v1.endpoints import placement_settings as placement_settings_ep
 
 # Configure logging
 logging.basicConfig(
@@ -156,6 +157,13 @@ async def health_check(db: AsyncIOMotorDatabase = Depends(get_database)):
 # ── Mount API v1 Routers & Direct Placement / Applications Routers ──
 app.include_router(api_router)
 app.include_router(applications_router, prefix="/api")
+app.include_router(placement_settings_ep.users_router, prefix="/api")
+app.include_router(placement_settings_ep.roles_router, prefix="/api")
+app.include_router(placement_settings_ep.permissions_router, prefix="/api")
+app.include_router(placement_settings_ep.departments_router, prefix="/api")
+app.include_router(placement_settings_ep.academic_years_router, prefix="/api")
+app.include_router(placement_settings_ep.audit_logs_router, prefix="/api")
+app.include_router(placement_settings_ep.settings_router, prefix="/api")
 app.include_router(placement_announcements_officer_router, prefix="/api")
 app.include_router(student_announcements_router, prefix="/api")
 app.include_router(placement_analytics_router, prefix="/api")

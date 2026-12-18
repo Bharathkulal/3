@@ -18,6 +18,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.v1.endpoints.auth import get_current_placement_officer
 from app.api.v1.endpoints.placement import _resolve_officer_college
 from app.db.mongodb import get_database
+from app.services.placement_settings_service import require_placement_permission, write_audit_log
 from app.schemas.placement_analytics import (
     AnalyticsAppliedFilters,
     AnalyticsOverviewResponse,
@@ -74,7 +75,7 @@ def _build_filters(
 @router.get("/overview", response_model=AnalyticsOverviewResponse)
 async def analytics_overview(
     filters: AnalyticsAppliedFilters = Depends(_build_filters),
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("placement_analytics", "view")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, college_name = _resolve_officer_college(current_officer)
@@ -172,9 +173,15 @@ async def analytics_reports(
     year_a: Optional[str] = Query(None, max_length=25),
     year_b: Optional[str] = Query(None, max_length=25),
     filters: AnalyticsAppliedFilters = Depends(_build_filters),
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("reports_export", "view")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
+    fmt = (format or "json").strip().lower()
+    if fmt != "json":
+        perms = current_officer.get("_resolved_permissions") or {}
+        if current_officer.get("_resolved_admin_role") != "Super Admin" and not (perms.get("reports_export") or {}).get("export", False):
+            from fastapi import HTTPException, status
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied: missing 'export' on 'reports_export'.")
     college_id, college_name = _resolve_officer_college(current_officer)
     preview = await build_analytics_report_preview(
         db,
@@ -185,9 +192,16 @@ async def analytics_reports(
         year_a=year_a,
         year_b=year_b,
     )
-    fmt = (format or "json").strip().lower()
     if fmt == "json":
         return preview
+    await write_audit_log(
+        db,
+        college_id=college_id,
+        user=current_officer,
+        action="Placement Report Exported",
+        module="Reports & Export",
+        description=f"Exported {report_type} report as {fmt.upper()}",
+    )
     raw_bytes, media_type, fname = render_report_download_bytes(preview, fmt=fmt)
     return Response(
         content=raw_bytes,

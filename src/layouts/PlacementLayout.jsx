@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { placementApi } from '../services/placementApi';
 import {
   LayoutDashboard,
   Users,
@@ -29,45 +30,45 @@ import {
 const NAV_SECTIONS = [
   {
     heading: 'MAIN',
-    items: [{ label: 'Dashboard', to: '/placement/dashboard', icon: LayoutDashboard, live: true }],
+    items: [{ label: 'Dashboard', to: '/placement/dashboard', icon: LayoutDashboard, live: true, mod: 'dashboard' }],
   },
   {
     heading: 'STUDENTS',
     items: [
-      { label: 'All Students', to: '/placement/students', icon: Users, live: true },
-      { label: 'Eligibility', to: '/placement/eligibility', icon: CheckSquare, live: false },
+      { label: 'All Students', to: '/placement/students', icon: Users, live: true, mod: 'student_management' },
+      { label: 'Eligibility', to: '/placement/eligibility', icon: CheckSquare, live: false, mod: 'student_management' },
     ],
   },
   {
     heading: 'RECRUITMENT',
     items: [
-      { label: 'Companies', to: '/placement/companies', icon: Building2, live: true },
-      { label: 'Jobs & Internships', to: '/placement/opportunities', icon: Briefcase, live: true },
-      { label: 'Placement Drives', to: '/placement/drives', icon: CalendarRange, live: true },
-      { label: 'Interviews', to: '/placement/interviews', icon: CalendarCheck, live: true },
-      { label: 'Applications', to: '/placement/applications', icon: FileSpreadsheet, live: false },
-      { label: 'Shortlisting', to: '/placement/shortlisting', icon: ListChecks, live: false },
-      { label: 'Results', to: '/placement/results', icon: Award, live: false },
+      { label: 'Companies', to: '/placement/companies', icon: Building2, live: true, mod: 'company_management' },
+      { label: 'Jobs & Internships', to: '/placement/opportunities', icon: Briefcase, live: true, mod: 'job_internship_management' },
+      { label: 'Placement Drives', to: '/placement/drives', icon: CalendarRange, live: true, mod: 'placement_drives' },
+      { label: 'Interviews', to: '/placement/interviews', icon: CalendarCheck, live: true, mod: 'interview_management' },
+      { label: 'Applications', to: '/placement/applications', icon: FileSpreadsheet, live: false, mod: 'application_tracking' },
+      { label: 'Shortlisting', to: '/placement/shortlisting', icon: ListChecks, live: false, mod: 'placement_drives' },
+      { label: 'Results', to: '/placement/results', icon: Award, live: false, mod: 'placement_drives' },
     ],
   },
   {
     heading: 'REPORTS',
     items: [
-      { label: 'Analytics', to: '/placement/analytics', icon: BarChart3, live: true },
-      { label: 'Export Reports', to: '/placement/reports', icon: Download, live: true },
+      { label: 'Analytics', to: '/placement/analytics', icon: BarChart3, live: true, mod: 'placement_analytics' },
+      { label: 'Export Reports', to: '/placement/reports', icon: Download, live: true, mod: 'reports_export' },
     ],
   },
   {
     heading: 'COMMUNICATION',
     items: [
-      { label: 'Announcements', to: '/placement/announcements', icon: Megaphone, live: true },
+      { label: 'Announcements', to: '/placement/announcements', icon: Megaphone, live: true, mod: 'announcements' },
     ],
   },
   {
     heading: 'SETTINGS',
     items: [
       { label: 'Profile', to: '/placement/profile', icon: UserCircle2, live: true },
-      { label: 'Settings', to: '/placement/settings', icon: Settings, live: true },
+      { label: 'Settings', to: '/placement/settings', icon: Settings, live: true, mod: 'settings' },
     ],
   },
 ];
@@ -78,7 +79,32 @@ export default function PlacementLayout({ user, onLogout }) {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [recentNotifications, setRecentNotifications] = useState([]);
   const [academicYear, setAcademicYear] = useState('');
+  const [adminRole, setAdminRole] = useState('Super Admin');
+  const [permissions, setPermissions] = useState(null);
   const navigate = useNavigate();
+
+  const refreshPermissions = useCallback(() => {
+    placementApi
+      .getMyPermissions()
+      .then((res) => {
+        if (res?.admin_role) setAdminRole(res.admin_role);
+        if (res?.permissions) setPermissions(res.permissions);
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshPermissions();
+  }, [refreshPermissions]);
+
+  const hasPermission = useCallback(
+    (mod, act = 'view') => {
+      if (!mod) return true;
+      if (adminRole === 'Super Admin' || !permissions) return true;
+      return Boolean(permissions?.[mod]?.[act]);
+    },
+    [adminRole, permissions]
+  );
 
   const officerName = user?.full_name || user?.name || 'Placement Officer';
   const collegeName = user?.collegeName || 'Authorized College Portal';
@@ -114,12 +140,15 @@ export default function PlacementLayout({ user, onLogout }) {
 
       {/* Navigation Sections */}
       <nav aria-label="Placement Portal Navigation" className="flex-1 overflow-y-auto px-3 py-4 space-y-5">
-        {NAV_SECTIONS.map((group) => (
+        {NAV_SECTIONS.map((group) => {
+          const visibleItems = group.items.filter((item) => hasPermission(item.mod, 'view'));
+          if (visibleItems.length === 0) return null;
+          return (
           <div key={group.heading} className="space-y-1">
             <div className="px-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               {group.heading}
             </div>
-            {group.items.map((item) => {
+            {visibleItems.map((item) => {
               const Icon = item.icon;
               return (
                 <NavLink
@@ -147,7 +176,8 @@ export default function PlacementLayout({ user, onLogout }) {
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* College Identity Footer */}
@@ -156,7 +186,7 @@ export default function PlacementLayout({ user, onLogout }) {
           <GraduationCap className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />
           <div className="min-w-0">
             <div className="font-semibold text-slate-800 truncate">{collegeName}</div>
-            <div className="text-[11px] text-slate-500 truncate">{officerName}</div>
+            <div className="text-[11px] text-slate-500 truncate">{officerName} • {adminRole}</div>
           </div>
         </div>
       </div>
@@ -341,6 +371,10 @@ export default function PlacementLayout({ user, onLogout }) {
               setRecentNotifications,
               academicYear,
               setAcademicYear,
+              adminRole,
+              permissions,
+              hasPermission,
+              refreshPermissions,
             }}
           />
         </main>

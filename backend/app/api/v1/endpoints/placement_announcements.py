@@ -18,6 +18,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.v1.endpoints.auth import get_current_placement_officer, get_current_user
 from app.api.v1.endpoints.placement import _resolve_officer_college
 from app.db.mongodb import get_database
+from app.services.placement_settings_service import require_placement_permission, write_audit_log
 from app.schemas.placement_announcements import (
     AnnouncementAudienceEstimateResponse,
     AnnouncementAudiencePayload,
@@ -133,11 +134,20 @@ async def estimate_target_audience(
 @officer_router.post("/", response_model=AnnouncementOfficerDetailResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_announcement(
     payload: AnnouncementCreatePayload,
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("announcements", "create")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, college_name = _resolve_officer_college(current_officer)
-    return await create_placement_announcement(db, college_id, college_name, current_officer, payload)
+    res = await create_placement_announcement(db, college_id, college_name, current_officer, payload)
+    await write_audit_log(
+        db,
+        college_id=college_id,
+        user=current_officer,
+        action="Announcement Created",
+        module="Announcements",
+        description=f"{res.title} ({res.status})",
+    )
+    return res
 
 
 @officer_router.get("/{announcement_id}", response_model=AnnouncementOfficerDetailResponse)
@@ -155,7 +165,7 @@ async def get_announcement_detail(
 async def edit_announcement(
     announcement_id: str,
     payload: AnnouncementUpdatePayload,
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("announcements", "edit")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, college_name = _resolve_officer_college(current_officer)
@@ -167,7 +177,7 @@ async def edit_announcement(
 @officer_router.delete("/{announcement_id}")
 async def delete_announcement(
     announcement_id: str,
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("announcements", "delete")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, _ = _resolve_officer_college(current_officer)

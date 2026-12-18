@@ -283,6 +283,21 @@ async def login(
         user = await db.users.find_one({"username": identifier})
 
     if not user or not verify_password(payload.password, user["hashed_password"]):
+        try:
+            from app.services.placement_settings_service import record_login_activity
+
+            client_ip = request.client.host if request.client else ""
+            await record_login_activity(
+                db,
+                college_id=str((user or {}).get("college_id") or ""),
+                identifier=identifier,
+                user=user,
+                status_str="failed",
+                reason="Incorrect credentials",
+                ip_address=client_ip,
+            )
+        except Exception:
+            pass
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username/email or password.",
@@ -294,6 +309,21 @@ async def login(
 
     user_id = str(user["_id"])
     access_token = create_access_token(data={"sub": user_id})
+    try:
+        from app.services.placement_settings_service import record_login_activity
+
+        client_ip = request.client.host if request.client else ""
+        await record_login_activity(
+            db,
+            college_id=str(user.get("college_id") or ""),
+            identifier=identifier,
+            user=user,
+            status_str="success",
+            reason="Authenticated",
+            ip_address=client_ip,
+        )
+    except Exception:
+        pass
     logger.info("✅ User logged in: %s", identifier)
 
     return TokenResponse(

@@ -236,5 +236,33 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         [("college_id", ASCENDING), ("announcement_id", ASCENDING)],
         name="idx_ann_engagements_college_ann",
     )
+    await _safe_create_index(
+        db.placement_roles,
+        [("college_id", ASCENDING), ("role_key", ASCENDING)],
+        unique=True,
+        name="idx_roles_college_key",
+    )
+    await _safe_create_index(
+        db.placement_departments,
+        [("college_id", ASCENDING), ("code", ASCENDING)],
+        unique=True,
+        name="idx_depts_college_code",
+    )
+    await _safe_create_index(
+        db.placement_academic_years,
+        [("college_id", ASCENDING), ("year_label", ASCENDING)],
+        unique=True,
+        name="idx_ac_years_college_label",
+    )
+    await _safe_create_index(
+        db.placement_audit_logs,
+        [("college_id", ASCENDING), ("created_at", DESCENDING)],
+        name="idx_audit_college_created",
+    )
+    await _safe_create_index(
+        db.placement_login_activity,
+        [("college_id", ASCENDING), ("created_at", DESCENDING)],
+        name="idx_login_act_college_created",
+    )
 
     logger.info("✅ All database indexes created successfully.")

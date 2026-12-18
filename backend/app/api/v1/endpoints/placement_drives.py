@@ -19,6 +19,7 @@ from motor.motor_asyncio import AsyncIOMotorDatabase
 from app.api.v1.endpoints.auth import get_current_placement_officer
 from app.api.v1.endpoints.placement import _default_academic_year, _resolve_officer_college
 from app.db.mongodb import get_database
+from app.services.placement_settings_service import require_placement_permission, write_audit_log
 from app.schemas.placement_drives import (
     DriveAnalyticsOverviewResponse,
     DriveApplicantBulkPayload,
@@ -163,14 +164,23 @@ async def list_placement_drives(
 @router.post("/", response_model=DriveCompleteDetailResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_drive(
     payload: DriveCreatePayload,
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("placement_drives", "create")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, college_name = _resolve_officer_college(current_officer)
     settings_doc = await db.placement_settings.find_one({"college_id": college_id}) or {}
     default_year = str(settings_doc.get("default_academic_year") or _default_academic_year()).strip()
     actor = str(current_officer.get("full_name") or "Placement Officer")
-    return await create_placement_drive(db, college_id, college_name, default_year, actor, payload)
+    res = await create_placement_drive(db, college_id, college_name, default_year, actor, payload)
+    await write_audit_log(
+        db,
+        college_id=college_id,
+        user=current_officer,
+        action="Placement Drive Created",
+        module="Placement Drives",
+        description=f"{res.drive_title} ({res.company_name})",
+    )
+    return res
 
 
 @router.get("/{drive_id}", response_model=DriveCompleteDetailResponse)

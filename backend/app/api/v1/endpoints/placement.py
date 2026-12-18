@@ -101,6 +101,7 @@ from app.services.placement_students_service import (
     parse_tabular_student_upload,
 )
 from app.services.storage_service import upload_company_logo_asset
+from app.services.placement_settings_service import require_placement_permission, write_audit_log
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/placement", tags=["Placement Officer Portal"])
@@ -771,7 +772,7 @@ async def export_college_students(
     placement_status: str = Query("", max_length=40),
     eligibility: str = Query("all", max_length=20),
     active_only: str = Query("all", max_length=20),
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("reports_export", "export")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     if template:
@@ -1567,7 +1568,7 @@ async def get_college_company_profile(
 @router.post("/companies", response_model=CompanyCompleteProfileResponse, status_code=status.HTTP_201_CREATED)
 async def create_college_company(
     payload: CompanyCreatePayload,
-    current_officer: dict = Depends(get_current_placement_officer),
+    current_officer: dict = Depends(require_placement_permission("company_management", "create")),
     db: AsyncIOMotorDatabase = Depends(get_database),
 ):
     college_id, college_name = _resolve_officer_college(current_officer)

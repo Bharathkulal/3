@@ -988,4 +988,175 @@ export const placementApi = {
       body: JSON.stringify({ categories }),
     });
   },
+
+  // ── Settings, RBAC, Users, Departments, Academic Years & Audit Logs ────────
+
+  getMyPermissions() {
+    return placementRequest('/api/placement/settings/me/permissions');
+  },
+
+  resetGeneralSettings() {
+    return placementRequest('/api/placement/settings/general/reset', {
+      method: 'POST',
+    });
+  },
+
+  uploadCollegeLogo(file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    return placementRequest('/api/placement/settings/logo', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+
+  updateNotificationSettings(payload) {
+    return placementRequest('/api/placement/settings/notifications', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSecuritySettings(payload) {
+    return placementRequest('/api/placement/settings/security', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getLoginActivity(limit = 30) {
+    return placementRequest(`/api/placement/settings/security/login-activity?limit=${limit}`);
+  },
+
+  getDataManagement() {
+    return placementRequest('/api/placement/settings/data-management');
+  },
+
+  updateDataManagement(payload) {
+    return placementRequest('/api/placement/settings/data-management', {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  exportSettingsStudents(format = 'csv') {
+    return this._downloadAuthFile(
+      `/api/placement/settings/data-management/export-students?format=${encodeURIComponent(format)}`,
+      `College_Students_Export.${format}`
+    );
+  },
+
+  getSettingsUsers() {
+    return placementRequest('/api/placement/settings/users');
+  },
+
+  createSettingsUser(payload) {
+    return placementRequest('/api/placement/settings/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSettingsUser(userId, payload) {
+    return placementRequest(`/api/placement/settings/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleSettingsUserActive(userId, isActive) {
+    return placementRequest(
+      `/api/placement/settings/users/${encodeURIComponent(userId)}/toggle-active?is_active=${Boolean(isActive)}`,
+      { method: 'PATCH' }
+    );
+  },
+
+  resetSettingsUserPassword(userId, newPassword) {
+    return placementRequest(`/api/placement/settings/users/${encodeURIComponent(userId)}/reset-password`, {
+      method: 'POST',
+      body: JSON.stringify({ new_password: newPassword }),
+    });
+  },
+
+  getSettingsRoles() {
+    return placementRequest('/api/placement/settings/roles');
+  },
+
+  createSettingsRole(payload) {
+    return placementRequest('/api/placement/settings/roles', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getPermissionsMatrix() {
+    return placementRequest('/api/placement/settings/permissions');
+  },
+
+  updateRolePermissions(roleName, permissions) {
+    return placementRequest('/api/placement/settings/permissions', {
+      method: 'PUT',
+      body: JSON.stringify({ role_name: roleName, permissions }),
+    });
+  },
+
+  getSettingsDepartments() {
+    return placementRequest('/api/placement/settings/departments');
+  },
+
+  createSettingsDepartment(payload) {
+    return placementRequest('/api/placement/settings/departments', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateSettingsDepartment(deptId, payload) {
+    return placementRequest(`/api/placement/settings/departments/${encodeURIComponent(deptId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  toggleSettingsDepartmentActive(deptId, isActive) {
+    return placementRequest(
+      `/api/placement/settings/departments/${encodeURIComponent(deptId)}/toggle-active?is_active=${Boolean(isActive)}`,
+      { method: 'PATCH' }
+    );
+  },
+
+  getAcademicYears() {
+    return placementRequest('/api/placement/settings/academic-years');
+  },
+
+  createAcademicYear(payload) {
+    return placementRequest('/api/placement/settings/academic-years', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAcademicYear(yearId, payload) {
+    return placementRequest(`/api/placement/settings/academic-years/${encodeURIComponent(yearId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAcademicYear(yearId) {
+    return placementRequest(`/api/placement/settings/academic-years/${encodeURIComponent(yearId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getAuditLogs(params = {}) {
+    return placementRequest(`/api/placement/settings/audit-logs${this._analyticsQs(params)}`);
+  },
+
+  exportAuditLogsCsv(params = {}) {
+    return this._downloadAuthFile(
+      `/api/placement/settings/audit-logs/export${this._analyticsQs(params)}`,
+      'Placement_Audit_Logs.csv'
+    );
+  },
 };
