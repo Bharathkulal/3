@@ -52,8 +52,8 @@ const NAV_SECTIONS = [
   {
     heading: 'REPORTS',
     items: [
-      { label: 'Analytics', to: '/placement/analytics', icon: BarChart3, live: false },
-      { label: 'Export Reports', to: '/placement/reports', icon: Download, live: false },
+      { label: 'Analytics', to: '/placement/analytics', icon: BarChart3, live: true },
+      { label: 'Export Reports', to: '/placement/reports', icon: Download, live: true },
     ],
   },
   {

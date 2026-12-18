@@ -826,4 +826,71 @@ export const placementApi = {
       `Campus_Interview_Report.${format}`
     );
   },
+
+  // ── Placement Analytics & Reports ───────────────────────────────────────────
+
+  _analyticsQs(filters = {}, extra = {}) {
+    const qs = new URLSearchParams();
+    Object.entries({ ...filters, ...extra }).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && val !== '' && val !== 'all') {
+        qs.set(key, String(val));
+      }
+    });
+    const out = qs.toString();
+    return out ? `?${out}` : '';
+  },
+
+  getAnalyticsOverview(filters = {}) {
+    return placementRequest(`/api/placement/analytics/overview${this._analyticsQs(filters)}`);
+  },
+
+  getPlacementStatistics(filters = {}) {
+    return placementRequest(`/api/placement/analytics/placement-statistics${this._analyticsQs(filters)}`);
+  },
+
+  getDepartmentStatistics(filters = {}) {
+    return placementRequest(`/api/placement/analytics/department-statistics${this._analyticsQs(filters)}`);
+  },
+
+  getSalaryStatistics(filters = {}) {
+    return placementRequest(`/api/placement/analytics/salary-statistics${this._analyticsQs(filters)}`);
+  },
+
+  getCompanyStatistics(filters = {}) {
+    return placementRequest(`/api/placement/analytics/company-statistics${this._analyticsQs(filters)}`);
+  },
+
+  getRecruitmentStatistics(filters = {}) {
+    return placementRequest(`/api/placement/analytics/recruitment-statistics${this._analyticsQs(filters)}`);
+  },
+
+  getStudentStatistics(filters = {}, page = 1, pageSize = 20) {
+    return placementRequest(
+      `/api/placement/analytics/student-statistics${this._analyticsQs(filters, { page, page_size: pageSize })}`
+    );
+  },
+
+  getPlacementTrends(filters = {}) {
+    return placementRequest(`/api/placement/analytics/placement-trends${this._analyticsQs(filters)}`);
+  },
+
+  getYearComparison(filters = {}, yearA = '', yearB = '') {
+    return placementRequest(
+      `/api/placement/analytics/year-comparison${this._analyticsQs(filters, { year_a: yearA || undefined, year_b: yearB || undefined })}`
+    );
+  },
+
+  getAnalyticsReportPreview(reportType = 'overall', filters = {}, extra = {}) {
+    return placementRequest(
+      `/api/placement/analytics/reports${this._analyticsQs(filters, { report_type: reportType, format: 'json', ...extra })}`
+    );
+  },
+
+  downloadAnalyticsReport(reportType = 'overall', format = 'pdf', filters = {}, extra = {}) {
+    const ext = String(format || 'csv').toLowerCase();
+    return this._downloadAuthFile(
+      `/api/placement/analytics/reports${this._analyticsQs(filters, { report_type: reportType, format: ext, ...extra })}`,
+      `Placement_${reportType}_Report.${ext}`
+    );
+  },
 };
