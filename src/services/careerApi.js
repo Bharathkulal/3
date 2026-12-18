@@ -334,3 +334,63 @@ export const applicationsApi = {
     );
   },
 };
+
+export const announcementsApi = {
+  list(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') {
+        qs.set(k, String(v));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return careerRequest(`/api/announcements${suffix}`);
+  },
+
+  getDetail(announcementId) {
+    return careerRequest(`/api/announcements/${encodeURIComponent(announcementId)}`);
+  },
+
+  markRead(announcementId) {
+    return careerRequest(`/api/announcements/${encodeURIComponent(announcementId)}/read`, {
+      method: 'PATCH',
+    });
+  },
+
+  acknowledge(announcementId) {
+    return careerRequest(`/api/announcements/${encodeURIComponent(announcementId)}/acknowledge`, {
+      method: 'POST',
+    });
+  },
+
+  async downloadAttachment(announcementId, attachmentId, filename = 'attachment') {
+    const token = getAuthToken();
+    if (!token) throw new ApiError('Please sign in first.', 401);
+    const res = await fetch(
+      `${API_BASE_URL}/api/announcements/${encodeURIComponent(announcementId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) throw new ApiError('Unable to download attachment.', res.status);
+    const blob = await res.blob();
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
+
+  async getAttachmentBlobUrl(announcementId, attachmentId) {
+    const token = getAuthToken();
+    if (!token) throw new ApiError('Please sign in first.', 401);
+    const res = await fetch(
+      `${API_BASE_URL}/api/announcements/${encodeURIComponent(announcementId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    if (!res.ok) throw new ApiError('Unable to preview attachment.', res.status);
+    const blob = await res.blob();
+    return window.URL.createObjectURL(blob);
+  },
+};

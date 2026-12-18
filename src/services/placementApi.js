@@ -14,7 +14,7 @@ async function placementRequest(path, options = {}) {
 
   const headers = new Headers(options.headers || {});
   headers.set('Authorization', `Bearer ${token}`);
-  if (options.body && !headers.has('Content-Type')) {
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
 
@@ -892,5 +892,100 @@ export const placementApi = {
       `/api/placement/analytics/reports${this._analyticsQs(filters, { report_type: reportType, format: ext, ...extra })}`,
       `Placement_${reportType}_Report.${ext}`
     );
+  },
+
+  // ── Announcements Management ────────────────────────────────────────────────
+
+  getAnnouncements(params = {}) {
+    return placementRequest(`/api/placement/announcements${this._analyticsQs(params)}`);
+  },
+
+  getAnnouncementDetail(announcementId) {
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}`);
+  },
+
+  createAnnouncement(payload) {
+    return placementRequest('/api/placement/announcements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAnnouncement(announcementId, payload) {
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  deleteAnnouncement(announcementId) {
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  publishAnnouncementAction(announcementId, action, extra = {}) {
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}/publish`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action, ...extra }),
+    });
+  },
+
+  pinAnnouncement(announcementId, isPinned = true) {
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}/pin`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_pinned: isPinned }),
+    });
+  },
+
+  getAnnouncementAnalytics(announcementId, search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}/analytics${qs}`);
+  },
+
+  getAnnouncementRecipients(announcementId, search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}/recipients${qs}`);
+  },
+
+  estimateAnnouncementAudience(payload) {
+    return placementRequest('/api/placement/announcements/estimate-audience', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  uploadAnnouncementAttachment(announcementId, file) {
+    const fd = new FormData();
+    fd.append('file', file);
+    return placementRequest(`/api/placement/announcements/${encodeURIComponent(announcementId)}/attachments`, {
+      method: 'POST',
+      body: fd,
+    });
+  },
+
+  removeAnnouncementAttachment(announcementId, attachmentId) {
+    return placementRequest(
+      `/api/placement/announcements/${encodeURIComponent(announcementId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  downloadOfficerAttachment(announcementId, attachmentId, filename = 'attachment') {
+    return this._downloadAuthFile(
+      `/api/placement/announcements/${encodeURIComponent(announcementId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      filename
+    );
+  },
+
+  getAnnouncementCategories() {
+    return placementRequest('/api/placement/announcements/categories');
+  },
+
+  updateAnnouncementCategories(categories) {
+    return placementRequest('/api/placement/announcements/categories', {
+      method: 'PUT',
+      body: JSON.stringify({ categories }),
+    });
   },
 };

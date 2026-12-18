@@ -44,7 +44,9 @@ export default function StudentNavbar({
     }
     setNotifOpen(false);
     if (onNavigate) {
-      if (item.application_id) {
+      if (item.announcement_id) {
+        onNavigate('/announcements');
+      } else if (item.application_id) {
         onNavigate(`/applications/${item.application_id}`);
       } else {
         onNavigate('/jobs');
@@ -59,6 +61,7 @@ export default function StudentNavbar({
     { label: 'Resume', route: '/resume' },
     { label: 'Jobs', route: '/jobs' },
     { label: 'Applications', route: '/applications' },
+    { label: 'Announcements', route: '/announcements' },
     { label: 'Companies', route: '/companies' },
     { label: 'Profile', route: '/profile' },
   ];

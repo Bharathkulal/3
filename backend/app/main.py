@@ -22,6 +22,8 @@ from app.api.v1.endpoints.auth import ensure_test_placement_officer_account, ens
 from app.api.v1.endpoints.applications import router as applications_router
 from app.api.v1.endpoints.placement import router as placement_router
 from app.api.v1.endpoints.placement_analytics import router as placement_analytics_router
+from app.api.v1.endpoints.placement_announcements import officer_router as placement_announcements_officer_router
+from app.api.v1.endpoints.placement_announcements import student_router as student_announcements_router
 from app.api.v1.endpoints.placement_drives import router as placement_drives_router
 from app.api.v1.endpoints.placement_interviews import router as placement_interviews_router
 
@@ -154,6 +156,8 @@ async def health_check(db: AsyncIOMotorDatabase = Depends(get_database)):
 # ── Mount API v1 Routers & Direct Placement / Applications Routers ──
 app.include_router(api_router)
 app.include_router(applications_router, prefix="/api")
+app.include_router(placement_announcements_officer_router, prefix="/api")
+app.include_router(student_announcements_router, prefix="/api")
 app.include_router(placement_analytics_router, prefix="/api")
 app.include_router(placement_interviews_router, prefix="/api")
 app.include_router(placement_drives_router, prefix="/api")

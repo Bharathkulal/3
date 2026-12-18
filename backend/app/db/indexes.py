@@ -220,5 +220,21 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         [("interview_id", ASCENDING), ("student_id", ASCENDING)],
         name="idx_interview_evals_interview_student",
     )
+    await _safe_create_index(
+        db.placement_announcements,
+        [("college_id", ASCENDING), ("status", ASCENDING), ("is_pinned", DESCENDING)],
+        name="idx_announcements_college_status_pin",
+    )
+    await _safe_create_index(
+        db.announcement_engagements,
+        [("announcement_id", ASCENDING), ("student_id", ASCENDING)],
+        unique=True,
+        name="idx_ann_engagements_unique",
+    )
+    await _safe_create_index(
+        db.announcement_engagements,
+        [("college_id", ASCENDING), ("announcement_id", ASCENDING)],
+        name="idx_ann_engagements_college_ann",
+    )
 
     logger.info("✅ All database indexes created successfully.")

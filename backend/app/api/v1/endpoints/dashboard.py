@@ -184,6 +184,7 @@ class NotificationItemOut(BaseModel):
     application_id: Optional[str] = None
     drive_id: Optional[str] = None
     interview_id: Optional[str] = None
+    announcement_id: Optional[str] = None
     is_read: bool = False
     created_at: str = ""
 
@@ -225,6 +226,7 @@ async def get_student_notifications(
                 application_id=str(n["application_id"]) if n.get("application_id") else None,
                 drive_id=str(n["drive_id"]) if n.get("drive_id") else None,
                 interview_id=str(n["interview_id"]) if n.get("interview_id") else None,
+                announcement_id=str(n["announcement_id"]) if n.get("announcement_id") else None,
                 is_read=is_rd,
                 created_at=ca.isoformat() if hasattr(ca, "isoformat") else str(ca or ""),
             )

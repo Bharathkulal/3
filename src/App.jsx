@@ -19,6 +19,7 @@ const ResumePage = lazy(() => import('./pages/ResumePage'));
 const JobsPage = lazy(() => import('./pages/JobsPage'));
 const ApplicationsPage = lazy(() => import('./pages/ApplicationsPage'));
 const ApplicationDetailPage = lazy(() => import('./pages/ApplicationDetailPage'));
+const AnnouncementsPage = lazy(() => import('./pages/AnnouncementsPage'));
 const CompaniesPage = lazy(() => import('./pages/CompaniesPage'));
 const AIAssistantPage = lazy(() => import('./pages/AIAssistantPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -36,6 +37,8 @@ const PlacementDriveDetailPage = lazy(() => import('./pages/placement/PlacementD
 const PlacementInterviewsPage = lazy(() => import('./pages/placement/PlacementInterviewsPage'));
 const PlacementInterviewDetailPage = lazy(() => import('./pages/placement/PlacementInterviewDetailPage'));
 const PlacementAnalyticsPage = lazy(() => import('./pages/placement/PlacementAnalyticsPage'));
+const PlacementAnnouncementsPage = lazy(() => import('./pages/placement/PlacementAnnouncementsPage'));
+const PlacementAnnouncementDetailPage = lazy(() => import('./pages/placement/PlacementAnnouncementDetailPage'));
 const PlacementProfilePage = lazy(() => import('./pages/placement/PlacementProfilePage'));
 const PlacementSettingsPage = lazy(() => import('./pages/placement/PlacementSettingsPage'));
 const PlacementComingSoonPage = lazy(() => import('./pages/placement/PlacementComingSoonPage'));
@@ -254,6 +257,18 @@ function AppRoutesShell() {
             }
           />
           <Route
+            path="/announcements"
+            element={
+              <StudentProtectedShell
+                currentUser={currentUser}
+                onNavigate={navigateTo}
+                onLogout={handleLogout}
+              >
+                <AnnouncementsPage user={currentUser} onNavigate={navigateTo} />
+              </StudentProtectedShell>
+            }
+          />
+          <Route
             path="/companies"
             element={
               <StudentProtectedShell
@@ -310,6 +325,8 @@ function AppRoutesShell() {
             <Route path="results" element={<PlacementComingSoonPage title="Results" />} />
             <Route path="analytics" element={<PlacementAnalyticsPage defaultTab="overview" />} />
             <Route path="reports" element={<PlacementAnalyticsPage defaultTab="reports" />} />
+            <Route path="announcements" element={<PlacementAnnouncementsPage />} />
+            <Route path="announcements/:announcementId" element={<PlacementAnnouncementDetailPage />} />
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />

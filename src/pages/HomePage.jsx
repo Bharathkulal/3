@@ -13,11 +13,13 @@ import {
   AlertCircle,
   RefreshCw,
   GraduationCap,
+  Megaphone,
 } from 'lucide-react';
-import { dashboardApi } from '../services/careerApi';
+import { announcementsApi, dashboardApi } from '../services/careerApi';
 
 export default function HomePage({ user, onNavigate }) {
   const [data, setData] = useState(null);
+  const [announcements, setAnnouncements] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -25,8 +27,12 @@ export default function HomePage({ user, onNavigate }) {
     setLoading(true);
     setError('');
     try {
-      const summary = await dashboardApi.getSummary();
+      const [summary, annRes] = await Promise.all([
+        dashboardApi.getSummary(),
+        announcementsApi.list().catch(() => null),
+      ]);
       setData(summary);
+      setAnnouncements(annRes?.items?.slice(0, 3) || []);
     } catch (err) {
       setError(err.message || 'Unable to load dashboard data from server.');
     } finally {
@@ -80,6 +86,52 @@ export default function HomePage({ user, onNavigate }) {
   return (
     <div className="space-y-5 sm:space-y-6">
       {/* ── Compact Personalized Greeting & AI Partner Quick Access ── */}
+      {announcements.length > 0 && (
+        <div className="rounded-2xl bg-[#151515] border border-[#D6B46A]/40 p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-mono uppercase tracking-widest text-[#D6B46A] inline-flex items-center gap-1.5">
+              <Megaphone className="w-3.5 h-3.5" /> Latest Placement Announcements
+            </span>
+            <button
+              type="button"
+              onClick={() => onNavigate && onNavigate('/announcements')}
+              className="text-xs font-semibold text-[#D6B46A] hover:underline cursor-pointer"
+            >
+              View All
+            </button>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            {announcements.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                onClick={() => onNavigate && onNavigate('/announcements')}
+                className="text-left p-3 rounded-xl bg-[#101010] border border-[#262626] hover:border-[#D6B46A]/50 transition cursor-pointer"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                      a.priority === 'Urgent'
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                        : a.priority === 'Important'
+                        ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                        : 'bg-[#1E1E1E] text-[#C4C4C4]'
+                    }`}
+                  >
+                    {a.priority}
+                  </span>
+                  {!a.is_read && (
+                    <span className="text-[10px] text-[#D6B46A] font-semibold">Unread</span>
+                  )}
+                </div>
+                <div className="text-xs font-bold text-white mt-1.5 truncate">{a.title}</div>
+                <div className="text-[11px] text-[#9A9A9A] truncate mt-0.5">{a.category}</div>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}

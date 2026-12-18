@@ -23,6 +23,7 @@ import {
   GraduationCap,
   Briefcase,
   CalendarCheck,
+  Megaphone,
 } from 'lucide-react';
 
 const NAV_SECTIONS = [
@@ -54,6 +55,12 @@ const NAV_SECTIONS = [
     items: [
       { label: 'Analytics', to: '/placement/analytics', icon: BarChart3, live: true },
       { label: 'Export Reports', to: '/placement/reports', icon: Download, live: true },
+    ],
+  },
+  {
+    heading: 'COMMUNICATION',
+    items: [
+      { label: 'Announcements', to: '/placement/announcements', icon: Megaphone, live: true },
     ],
   },
   {
