@@ -19,6 +19,7 @@ const ROUTE_TITLES = {
   '/admin': 'Dashboard',
   '/admin/dashboard': 'Dashboard',
   '/admin/users': 'User Management',
+  '/admin/placement': 'Placement Management',
   '/admin/placements': 'Placement Management',
   '/admin/resumes': 'Resume Management',
   '/admin/ai': 'AI Management',

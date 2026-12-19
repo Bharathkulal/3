@@ -110,4 +110,134 @@ export const adminApi = {
   getAIStatistics() {
     return adminRequest('/api/admin/dashboard/ai-statistics');
   },
+
+  // ── Stage 2: User Management ───────────────────────────────────────────────
+
+  getUserManagementStats() {
+    return adminRequest('/api/admin/users/statistics');
+  },
+
+  getUsers(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/users${suffix}`);
+  },
+
+  getUserDetail(userId) {
+    return adminRequest(`/api/admin/users/${encodeURIComponent(userId)}`);
+  },
+
+  updateUser(userId, payload) {
+    return adminRequest(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateUserStatus(userId, action, reason = '') {
+    return adminRequest(`/api/admin/users/${encodeURIComponent(userId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action, reason }),
+    });
+  },
+
+  // ── Stage 2: Placement Management ──────────────────────────────────────────
+
+  getPlacementOverview() {
+    return adminRequest('/api/admin/placement/overview');
+  },
+
+  getPlacementColleges(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/placement/colleges${suffix}`);
+  },
+
+  getPlacementCollegeDetail(collegeId) {
+    return adminRequest(`/api/admin/placement/colleges/${encodeURIComponent(collegeId)}`);
+  },
+
+  updatePlacementCollegeStatus(collegeId, payload) {
+    return adminRequest(`/api/admin/placement/colleges/${encodeURIComponent(collegeId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getPlacementOfficers(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/placement/officers${suffix}`);
+  },
+
+  updatePlacementOfficerStatus(officerId, isActive, reason = '') {
+    return adminRequest(`/api/admin/placement/officers/${encodeURIComponent(officerId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: Boolean(isActive), reason }),
+    });
+  },
+
+  getPlacementDrives(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/placement/drives${suffix}`);
+  },
+
+  getPlacementActivities(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/placement/activities${suffix}`);
+  },
+
+  getPlacementStatistics() {
+    return adminRequest('/api/admin/placement/statistics');
+  },
+
+  // ── Stage 2: Resume Management ─────────────────────────────────────────────
+
+  getResumeAnalytics() {
+    return adminRequest('/api/admin/resumes/statistics');
+  },
+
+  getResumes(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/resumes${suffix}`);
+  },
+
+  getResumeDetail(resumeId) {
+    return adminRequest(`/api/admin/resumes/${encodeURIComponent(resumeId)}`);
+  },
+
+  getResumeHistory(resumeId) {
+    return adminRequest(`/api/admin/resumes/${encodeURIComponent(resumeId)}/history`);
+  },
+
+  getResumeAccess(resumeId) {
+    return adminRequest(`/api/admin/resumes/${encodeURIComponent(resumeId)}/access`);
+  },
+
+  retryResume(resumeId) {
+    return adminRequest(`/api/admin/resumes/${encodeURIComponent(resumeId)}/retry`, {
+      method: 'POST',
+    });
+  },
 };

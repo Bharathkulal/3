@@ -27,7 +27,7 @@ export const ADMIN_NAV_GROUPS = [
     heading: 'MANAGEMENT',
     items: [
       { label: 'User Management', to: '/admin/users', icon: Users },
-      { label: 'Placement Management', to: '/admin/placements', icon: Briefcase },
+      { label: 'Placement Management', to: '/admin/placement', icon: Briefcase },
       { label: 'Resume Management', to: '/admin/resumes', icon: FileText },
     ],
   },

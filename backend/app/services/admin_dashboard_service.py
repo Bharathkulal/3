@@ -904,32 +904,41 @@ async def _check_cloudinary_health(now_iso: str) -> ServiceHealthItem:
             checked_at=now_iso,
         )
 
-    def _ping() -> Tuple[bool, float, str]:
-        import cloudinary.api
+    import httpx
 
-        configure_cloudinary()
-        t0 = time.perf_counter()
-        res = cloudinary.api.ping()
-        elapsed = round((time.perf_counter() - t0) * 1000.0, 1)
-        ok = str((res or {}).get("status") or "").lower() == "ok"
-        return ok, elapsed, "Ping succeeded." if ok else "Unexpected ping response."
+    cloud = (settings.CLOUDINARY_CLOUD_NAME or "").strip()
+    api_key = (settings.CLOUDINARY_API_KEY or "").strip()
+    api_secret = (settings.CLOUDINARY_API_SECRET or "").strip()
+    ping_url = f"https://api.cloudinary.com/v1_1/{cloud}/ping"
 
     try:
-        ok, elapsed, msg = await asyncio.wait_for(asyncio.to_thread(_ping), timeout=3.0)
+        t0 = time.perf_counter()
+        async with httpx.AsyncClient(timeout=2.5) as client:
+            resp = await client.get(ping_url, auth=(api_key, api_secret))
+        elapsed = round((time.perf_counter() - t0) * 1000.0, 1)
+        if resp.status_code == 200 and str((resp.json() or {}).get("status") or "").lower() == "ok":
+            return ServiceHealthItem(
+                key="cloudinary",
+                name="Cloudinary Storage",
+                status="operational",
+                message="Ping succeeded.",
+                latency_ms=elapsed,
+                checked_at=now_iso,
+            )
         return ServiceHealthItem(
             key="cloudinary",
             name="Cloudinary Storage",
-            status="operational" if ok else "degraded",
-            message=msg,
+            status="degraded",
+            message=f"Configured, ping returned HTTP {resp.status_code}.",
             latency_ms=elapsed,
             checked_at=now_iso,
         )
-    except asyncio.TimeoutError:
+    except httpx.TimeoutException:
         return ServiceHealthItem(
             key="cloudinary",
             name="Cloudinary Storage",
             status="unknown",
-            message="Configured; live ping timed out after 3s.",
+            message="Configured; live ping timed out after 2.5s.",
             latency_ms=None,
             checked_at=now_iso,
         )
@@ -937,8 +946,8 @@ async def _check_cloudinary_health(now_iso: str) -> ServiceHealthItem:
         return ServiceHealthItem(
             key="cloudinary",
             name="Cloudinary Storage",
-            status="degraded",
-            message=f"Configured, but verification failed: {type(exc).__name__}.",
+            status="unknown",
+            message=f"Configured; verification unavailable ({type(exc).__name__}).",
             latency_ms=None,
             checked_at=now_iso,
         )

@@ -277,4 +277,17 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         name="idx_ai_req_logs_provider_status",
     )
 
+    # ── Admin Management Collections ──────────────────────────────────
+    await _safe_create_index(
+        db.admin_audit_logs,
+        [("target_type", ASCENDING), ("target_id", ASCENDING), ("created_at", DESCENDING)],
+        name="idx_admin_audit_target_created",
+    )
+    await _safe_create_index(
+        db.admin_colleges,
+        [("college_id", ASCENDING)],
+        unique=True,
+        name="idx_admin_colleges_id_unique",
+    )
+
     logger.info("✅ All database indexes created successfully.")

@@ -3,6 +3,9 @@ import { Navigate, Route, useLocation } from 'react-router-dom';
 
 const AdminLayout = lazy(() => import('../components/AdminLayout'));
 const AdminDashboard = lazy(() => import('../pages/Dashboard'));
+const UserManagement = lazy(() => import('../pages/UserManagement'));
+const PlacementManagement = lazy(() => import('../pages/PlacementManagement'));
+const ResumeManagement = lazy(() => import('../pages/ResumeManagement'));
 const StagePlaceholderPage = lazy(() => import('../pages/StagePlaceholderPage'));
 
 export function isAdminUser(user) {
@@ -36,33 +39,10 @@ export function renderAdminRoutes(currentUser, onLogout) {
     >
       <Route index element={<Navigate to="/admin/dashboard" replace />} />
       <Route path="dashboard" element={<AdminDashboard />} />
-      <Route
-        path="users"
-        element={
-          <StagePlaceholderPage
-            title="User Management"
-            description="Full user lifecycle administration, role management, and account controls will be delivered in the next stage."
-          />
-        }
-      />
-      <Route
-        path="placements"
-        element={
-          <StagePlaceholderPage
-            title="Placement Management"
-            description="Cross-college placement drive oversight, company moderation, and campus placement workflows will be added in the next stage."
-          />
-        }
-      />
-      <Route
-        path="resumes"
-        element={
-          <StagePlaceholderPage
-            title="Resume Management"
-            description="Resume processing queues, template governance, and parsing diagnostics will be delivered in the next stage."
-          />
-        }
-      />
+      <Route path="users" element={<UserManagement />} />
+      <Route path="placement" element={<PlacementManagement />} />
+      <Route path="placements" element={<Navigate to="/admin/placement" replace />} />
+      <Route path="resumes" element={<ResumeManagement />} />
       <Route
         path="ai"
         element={
