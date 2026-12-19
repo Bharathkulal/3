@@ -23,6 +23,7 @@ const ROUTE_TITLES = {
   '/admin/placements': 'Placement Management',
   '/admin/resumes': 'Resume Management',
   '/admin/ai': 'AI Management',
+  '/admin/ai-management': 'AI Management',
   '/admin/analytics': 'Reports & Analytics',
   '/admin/activity-logs': 'Activity Logs',
   '/admin/security': 'Authentication & Security',

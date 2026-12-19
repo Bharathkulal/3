@@ -206,7 +206,7 @@ export default function PlacementManagement() {
       )}
 
       {/* Overview KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <StatCard label="Total Colleges" value={ov?.total_colleges ?? 0} icon={Building2} index={0} />
         <StatCard label="Placement Officers" value={ov?.total_placement_officers ?? 0} icon={UserCog} index={1} />
         <StatCard label="Placement Drives" value={ov?.total_placement_drives ?? 0} icon={CalendarRange} index={2} />

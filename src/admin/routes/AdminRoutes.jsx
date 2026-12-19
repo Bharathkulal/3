@@ -11,6 +11,7 @@ const ReportsAnalytics = lazy(() => import('../pages/ReportsAnalytics'));
 const ActivityLogs = lazy(() => import('../pages/ActivityLogs'));
 const AdminSettings = lazy(() => import('../pages/Settings'));
 const AdminSecurity = lazy(() => import('../pages/Security'));
+const AdminNotFoundPage = lazy(() => import('../pages/AdminNotFoundPage'));
 
 export function isAdminUser(user) {
   if (!user) return false;
@@ -48,10 +49,12 @@ export function renderAdminRoutes(currentUser, onLogout) {
       <Route path="placements" element={<Navigate to="/admin/placement" replace />} />
       <Route path="resumes" element={<ResumeManagement />} />
       <Route path="ai" element={<AIManagement />} />
+      <Route path="ai-management" element={<AIManagement />} />
       <Route path="analytics" element={<ReportsAnalytics />} />
       <Route path="activity-logs" element={<ActivityLogs />} />
       <Route path="security" element={<AdminSecurity />} />
       <Route path="settings" element={<AdminSettings />} />
+      <Route path="*" element={<AdminNotFoundPage />} />
     </Route>
   );
 }

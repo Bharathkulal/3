@@ -156,7 +156,7 @@ export default function Security() {
       )}
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
         <StatCard label="Registered Accounts" value={ov?.total_accounts ?? 0} icon={Users} index={0} />
         <StatCard label="Active Accounts" value={ov?.active_accounts ?? 0} icon={UserCheck} index={1} />
         <StatCard label="Inactive / Suspended" value={(ov?.inactive_accounts ?? 0) + (ov?.suspended_accounts ?? 0)} icon={UserX} index={2} />
@@ -263,46 +263,69 @@ export default function Security() {
           {(sessions.data?.items || []).length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">No active tracked sessions found.</div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[660px]">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    <th className="py-3 pl-5 pr-3">User</th>
-                    <th className="py-3 px-3">Role</th>
-                    <th className="py-3 px-3">IP / Device</th>
-                    <th className="py-3 px-3">Created</th>
-                    <th className="py-3 px-3">Expires</th>
-                    <th className="py-3 pl-3 pr-5 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-xs">
-                  {sessions.data.items.map((s) => (
-                    <tr key={s.id} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 pl-5 pr-3">
-                        <div className="font-semibold text-slate-900">{s.user_name || 'User'}</div>
-                        <div className="text-slate-500">{s.user_email}</div>
-                      </td>
-                      <td className="py-2.5 px-3 capitalize text-slate-600">{s.user_role.replace('_', ' ')}</td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-mono text-[11px] text-slate-700">{s.ip_address || '—'}</div>
-                        <div className="text-[10px] text-slate-400 truncate max-w-[200px]">{s.user_agent || 'Browser session'}</div>
-                      </td>
-                      <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{formatDateTime(s.created_at)}</td>
-                      <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{formatDateTime(s.expires_at)}</td>
-                      <td className="py-2.5 pl-3 pr-5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmState({ open: true, kind: 'revoke_session', target: s })}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100 cursor-pointer"
-                        >
-                          <LogOut className="w-3 h-3" /> Revoke
-                        </button>
-                      </td>
+            <>
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[660px]">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-100 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      <th className="py-3 pl-5 pr-3">User</th>
+                      <th className="py-3 px-3">Role</th>
+                      <th className="py-3 px-3">IP / Device</th>
+                      <th className="py-3 px-3">Created</th>
+                      <th className="py-3 px-3">Expires</th>
+                      <th className="py-3 pl-3 pr-5 text-right">Action</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {sessions.data.items.map((s) => (
+                      <tr key={s.id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 pl-5 pr-3">
+                          <div className="font-semibold text-slate-900">{s.user_name || 'User'}</div>
+                          <div className="text-slate-500">{s.user_email}</div>
+                        </td>
+                        <td className="py-2.5 px-3 capitalize text-slate-600">{s.user_role.replace('_', ' ')}</td>
+                        <td className="py-2.5 px-3">
+                          <div className="font-mono text-[11px] text-slate-700">{s.ip_address || '—'}</div>
+                          <div className="text-[10px] text-slate-400 truncate max-w-[200px]">{s.user_agent || 'Browser session'}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{formatDateTime(s.created_at)}</td>
+                        <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">{formatDateTime(s.expires_at)}</td>
+                        <td className="py-2.5 pl-3 pr-5 text-right">
+                          <button
+                            type="button"
+                            onClick={() => setConfirmState({ open: true, kind: 'revoke_session', target: s })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-red-50 text-red-700 text-[11px] font-semibold hover:bg-red-100 cursor-pointer"
+                          >
+                            <LogOut className="w-3 h-3" /> Revoke
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="md:hidden divide-y divide-slate-100">
+                {sessions.data.items.map((s) => (
+                  <div key={s.id} className="p-4 space-y-2 text-xs">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{s.user_name || 'User'}</div>
+                        <div className="text-slate-500 truncate">{s.user_email}</div>
+                      </div>
+                      <span className="shrink-0 capitalize text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">{s.user_role.replace('_', ' ')}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono truncate">{s.ip_address || '—'} · {formatDateTime(s.created_at)}</div>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmState({ open: true, kind: 'revoke_session', target: s })}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg border border-red-200 bg-red-50 text-red-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <LogOut className="w-3.5 h-3.5" /> Revoke Session
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </>
           )}
         </div>
       )}

@@ -84,7 +84,7 @@ function CustomTooltip({ active, payload, label }) {
 
 function StatsSkeletonGrid() {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 animate-pulse">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4 animate-pulse">
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="h-32 rounded-xl bg-white border border-slate-200 p-4 space-y-3">
           <div className="flex justify-between">
@@ -345,7 +345,7 @@ export default function Dashboard() {
           </button>
         </div>
       ) : (
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4">
           {kpiCards.map((card, idx) => (
             <StatCard
               key={card.key}
