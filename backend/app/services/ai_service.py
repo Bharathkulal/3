@@ -110,6 +110,12 @@ class AIGateway:
 
     def __init__(self, timeout_seconds: float = 30.0):
         self.timeout = timeout_seconds
+        self._runtime_config: Dict[str, Any] = {
+            "provider_order": ["gemini", "groq", "openrouter"],
+            "enabled_providers": {"gemini": True, "groq": True, "openrouter": True},
+            "timeout_seconds": float(timeout_seconds),
+            "rate_limit_per_min": 60,
+        }
         self._event_sink: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
         self._stats: Dict[str, Any] = {
             "total_requests": 0,
@@ -125,6 +131,97 @@ class AIGateway:
                 "openrouter": {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0},
             },
         }
+
+    def set_runtime_config(self, config: Dict[str, Any]) -> None:
+        """Apply validated admin runtime settings to the live fallback chain."""
+        valid_ids = ["gemini", "groq", "openrouter"]
+        raw_order = config.get("provider_order")
+        if isinstance(raw_order, list):
+            cleaned = [str(p).lower() for p in raw_order if str(p).lower() in valid_ids]
+            for vid in valid_ids:
+                if vid not in cleaned:
+                    cleaned.append(vid)
+            self._runtime_config["provider_order"] = cleaned
+        raw_enabled = config.get("enabled_providers")
+        if isinstance(raw_enabled, dict):
+            self._runtime_config["enabled_providers"] = {
+                vid: bool(raw_enabled.get(vid, True)) for vid in valid_ids
+            }
+        raw_timeout = config.get("timeout_seconds")
+        if isinstance(raw_timeout, (int, float)) and 5 <= float(raw_timeout) <= 120:
+            self.timeout = float(raw_timeout)
+            self._runtime_config["timeout_seconds"] = float(raw_timeout)
+        raw_rate = config.get("rate_limit_per_min")
+        if isinstance(raw_rate, (int, float)) and 5 <= int(raw_rate) <= 300:
+            self._runtime_config["rate_limit_per_min"] = int(raw_rate)
+
+    def get_runtime_config(self) -> Dict[str, Any]:
+        return {
+            "provider_order": list(self._runtime_config["provider_order"]),
+            "enabled_providers": dict(self._runtime_config["enabled_providers"]),
+            "timeout_seconds": float(self._runtime_config["timeout_seconds"]),
+            "rate_limit_per_min": int(self._runtime_config["rate_limit_per_min"]),
+        }
+
+    async def probe_provider(self, provider_id: str) -> Dict[str, Any]:
+        """Run a lightweight connectivity test against a single configured provider."""
+        pid = str(provider_id or "").strip().lower()
+        dispatch = {
+            "gemini": self._call_gemini,
+            "groq": self._call_groq,
+            "openrouter": self._call_openrouter,
+        }
+        fn = dispatch.get(pid)
+        if not fn:
+            raise ValueError(f"Unsupported provider: {provider_id}")
+        try:
+            res = await fn(
+                system_prompt="Respond with a single word: OK",
+                user_prompt="ping",
+                expect_json=False,
+            )
+            await self._emit_telemetry({
+                "provider": pid,
+                "model": res.model,
+                "status": "success",
+                "latency_ms": int(res.latency_ms),
+                "fallback_used": False,
+                "attempt_count": 1,
+                "attempts": [{"provider": pid, "status": "success"}],
+                "error_reason": None,
+                "expect_json": False,
+                "is_health_probe": True,
+                "created_at": datetime.now(timezone.utc),
+            })
+            return {
+                "provider": pid,
+                "model": res.model,
+                "ok": True,
+                "latency_ms": int(res.latency_ms),
+                "message": f"{pid.title()} responded cleanly in {res.latency_ms}ms.",
+            }
+        except Exception as exc:
+            reason = sanitize_ai_error(str(exc))
+            await self._emit_telemetry({
+                "provider": pid,
+                "model": None,
+                "status": "failed",
+                "latency_ms": 0,
+                "fallback_used": False,
+                "attempt_count": 1,
+                "attempts": [{"provider": pid, "status": "failed", "reason": reason}],
+                "error_reason": reason,
+                "expect_json": False,
+                "is_health_probe": True,
+                "created_at": datetime.now(timezone.utc),
+            })
+            return {
+                "provider": pid,
+                "model": None,
+                "ok": False,
+                "latency_ms": None,
+                "message": reason,
+            }
 
     def set_event_sink(self, sink: Optional[Callable[[Dict[str, Any]], Awaitable[None]]]) -> None:
         """Attach an optional async callback to persist sanitized AI request telemetry."""
@@ -343,11 +440,19 @@ class AIGateway:
         Raises AIGatewayUnavailableError if every provider fails.
         """
         attempts: List[Dict[str, str]] = []
-        providers = [
-            ("gemini", self._call_gemini),
-            ("groq", self._call_groq),
-            ("openrouter", self._call_openrouter),
-        ]
+        provider_map = {
+            "gemini": self._call_gemini,
+            "groq": self._call_groq,
+            "openrouter": self._call_openrouter,
+        }
+        order = self._runtime_config.get("provider_order") or ["gemini", "groq", "openrouter"]
+        enabled = self._runtime_config.get("enabled_providers") or {}
+        providers = [(name, provider_map[name]) for name in order if name in provider_map and enabled.get(name, True)]
+        if not providers:
+            raise AIGatewayUnavailableError(
+                "No AI Gateway providers are currently enabled.",
+                attempts=[],
+            )
 
         for name, fn in providers:
             try:

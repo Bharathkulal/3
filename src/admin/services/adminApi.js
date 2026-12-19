@@ -240,4 +240,96 @@ export const adminApi = {
       method: 'POST',
     });
   },
+
+  // ── Stage 3: AI Management ─────────────────────────────────────────────────
+
+  getAIManagementOverview() {
+    return adminRequest('/api/admin/ai/overview');
+  },
+
+  getAIProviders() {
+    return adminRequest('/api/admin/ai/providers');
+  },
+
+  getAIConfig() {
+    return adminRequest('/api/admin/ai/config');
+  },
+
+  updateAIConfig(payload) {
+    return adminRequest('/api/admin/ai/config', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  testAIProvider(providerId) {
+    return adminRequest(`/api/admin/ai/providers/${encodeURIComponent(providerId)}/test`, {
+      method: 'POST',
+    });
+  },
+
+  getAIRequests(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all' && v !== false) {
+        qs.set(k, String(v));
+      }
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/ai/requests${suffix}`);
+  },
+
+  getAIAnalytics(range = '6m') {
+    return adminRequest(`/api/admin/ai/analytics?range=${encodeURIComponent(range)}`);
+  },
+
+  // ── Stage 3: Reports & Analytics ───────────────────────────────────────────
+
+  getAnalyticsOverview(range = '6m') {
+    return adminRequest(`/api/admin/analytics/overview?range=${encodeURIComponent(range)}`);
+  },
+
+  getAnalyticsTrends(range = '6m') {
+    return adminRequest(`/api/admin/analytics/trends?range=${encodeURIComponent(range)}`);
+  },
+
+  getAnalyticsDepartments() {
+    return adminRequest('/api/admin/analytics/departments');
+  },
+
+  getAnalyticsFunnel() {
+    return adminRequest('/api/admin/analytics/funnel');
+  },
+
+  getReportPreview(reportType = 'users') {
+    return adminRequest(`/api/admin/analytics/reports/preview?report_type=${encodeURIComponent(reportType)}`);
+  },
+
+  async exportReport(reportType = 'users', format = 'csv') {
+    const token = getAuthToken();
+    if (!token) throw new AdminApiError('Please sign in to access the Admin Portal.', 401);
+    const qs = new URLSearchParams({ report_type: reportType, format });
+    const res = await fetch(`${API_BASE_URL}/api/admin/analytics/reports/export?${qs.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.status === 401) {
+      clearSession();
+      throw new AdminApiError('Your session has expired. Please sign in again.', 401);
+    }
+    if (!res.ok) {
+      throw new AdminApiError(`Export failed (${res.status})`, res.status);
+    }
+    const blob = await res.blob();
+    const disp = res.headers.get('Content-Disposition') || '';
+    const match = disp.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] || `bimba_${reportType}_report.${format}`;
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.URL.revokeObjectURL(url);
+  },
 };

@@ -19,6 +19,7 @@ from app.db.mongodb import connect_to_mongo, close_mongo_connection, get_databas
 from app.db.indexes import create_indexes
 from app.api.v1.router import api_router
 from app.api.v1.endpoints.admin import router as admin_router
+from app.api.v1.endpoints.admin_intelligence import router as admin_intelligence_router
 from app.api.v1.endpoints.admin_management import router as admin_management_router
 from app.api.v1.endpoints.auth import ensure_test_placement_officer_account, ensure_test_user_account
 from app.services.ai_service import ai_gateway
@@ -167,6 +168,7 @@ async def health_check(db: AsyncIOMotorDatabase = Depends(get_database)):
 app.include_router(api_router)
 app.include_router(admin_router, prefix="/api")
 app.include_router(admin_management_router, prefix="/api")
+app.include_router(admin_intelligence_router, prefix="/api")
 app.include_router(applications_router, prefix="/api")
 app.include_router(placement_settings_ep.users_router, prefix="/api")
 app.include_router(placement_settings_ep.roles_router, prefix="/api")

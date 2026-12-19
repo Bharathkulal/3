@@ -289,5 +289,11 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         unique=True,
         name="idx_admin_colleges_id_unique",
     )
+    await _safe_create_index(
+        db.admin_ai_config,
+        [("key", ASCENDING)],
+        unique=True,
+        name="idx_admin_ai_config_key_unique",
+    )
 
     logger.info("✅ All database indexes created successfully.")
