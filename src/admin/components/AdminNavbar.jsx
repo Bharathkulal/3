@@ -25,7 +25,8 @@ const ROUTE_TITLES = {
   '/admin/ai': 'AI Management',
   '/admin/analytics': 'Reports & Analytics',
   '/admin/activity-logs': 'Activity Logs',
-  '/admin/settings': 'Settings',
+  '/admin/security': 'Authentication & Security',
+  '/admin/settings': 'Settings & Configuration',
 };
 
 function formatRelativeTime(iso) {

@@ -10,6 +10,7 @@ import {
   BarChart3,
   ScrollText,
   Settings,
+  Lock,
   X,
   PanelLeftClose,
   PanelLeftOpen,
@@ -47,6 +48,7 @@ export const ADMIN_NAV_GROUPS = [
     heading: 'SYSTEM',
     items: [
       { label: 'Activity Logs', to: '/admin/activity-logs', icon: ScrollText },
+      { label: 'Security', to: '/admin/security', icon: Lock },
       { label: 'Settings', to: '/admin/settings', icon: Settings },
     ],
   },

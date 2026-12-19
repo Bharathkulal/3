@@ -10,7 +10,7 @@ import {
 import { AnimatePresence, motion } from 'framer-motion';
 import LoadingScreen from './components/LoadingScreen';
 import StudentLayout from './components/StudentLayout';
-import { getSession, clearSession } from './config/authConfig';
+import { API_BASE_URL, getAuthToken, getSession, clearSession } from './config/authConfig';
 import { isAdminUser, renderAdminRoutes } from './admin/routes/AdminRoutes';
 
 const LandingPage = lazy(() => import('./LandingPage'));
@@ -122,6 +122,13 @@ function AppRoutesShell() {
   };
 
   const handleLogout = () => {
+    const token = getAuthToken();
+    if (token) {
+      fetch(`${API_BASE_URL}/api/v1/auth/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
     clearSession();
     setSession(null);
     navigateTo('/');

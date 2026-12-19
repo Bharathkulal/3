@@ -332,4 +332,84 @@ export const adminApi = {
     a.remove();
     window.URL.revokeObjectURL(url);
   },
+
+  // ── Stage 4: Activity Logs ─────────────────────────────────────────────────
+
+  getActivityLogStats() {
+    return adminRequest('/api/admin/activity-logs/statistics');
+  },
+
+  getActivityLogs(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/activity-logs${suffix}`);
+  },
+
+  getActivityLogDetail(activityId) {
+    return adminRequest(`/api/admin/activity-logs/${encodeURIComponent(activityId)}`);
+  },
+
+  // ── Stage 4: Settings & Configuration ──────────────────────────────────────
+
+  getSettings() {
+    return adminRequest('/api/admin/settings');
+  },
+
+  updateSettings(payload) {
+    return adminRequest('/api/admin/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getSettingsHistory(limit = 30) {
+    return adminRequest(`/api/admin/settings/history?limit=${encodeURIComponent(limit)}`);
+  },
+
+  // ── Stage 4: Authentication & Security ─────────────────────────────────────
+
+  getSecurityOverview() {
+    return adminRequest('/api/admin/security/overview');
+  },
+
+  getLoginActivity(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/security/login-activity${suffix}`);
+  },
+
+  getSecurityEvents(limit = 40) {
+    return adminRequest(`/api/admin/security/events?limit=${encodeURIComponent(limit)}`);
+  },
+
+  getSecurityAccounts(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return adminRequest(`/api/admin/security/accounts${suffix}`);
+  },
+
+  getActiveSessions() {
+    return adminRequest('/api/admin/security/sessions');
+  },
+
+  revokeSession(sessionId) {
+    return adminRequest(`/api/admin/security/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  revokeAllUserSessions(userId) {
+    return adminRequest(`/api/admin/security/accounts/${encodeURIComponent(userId)}/sessions`, {
+      method: 'DELETE',
+    });
+  },
 };

@@ -8,8 +8,9 @@ Authentication endpoints:
 """
 import logging
 import time
+import uuid
 from collections import defaultdict, deque
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -21,6 +22,8 @@ from app.core.config import settings
 from app.core.security import hash_password, verify_password, create_access_token, decode_access_token
 from app.db.mongodb import get_database
 from app.schemas.auth import RegisterRequest, LoginRequest, TokenResponse, UserResponse
+from app.services.activity_logger import log_activity
+from app.services.admin_settings_service import load_effective_settings_dict, validate_password_against_policy
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -176,7 +179,53 @@ async def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found.")
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled.")
+
+    jti = payload.get("jti")
+    sess_col = getattr(db, "user_sessions", None)
+    if jti and sess_col is not None:
+        sess = await sess_col.find_one({"jti": str(jti)})
+        if sess and sess.get("revoked", False):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Session has been revoked. Please sign in again.",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+    user["_active_jti"] = str(jti) if jti else None
     return user
+
+
+async def _create_tracked_session(
+    db: AsyncIOMotorDatabase,
+    *,
+    user: dict,
+    request: Request,
+    expire_minutes: int,
+) -> tuple[str, int]:
+    jti = uuid.uuid4().hex
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(minutes=expire_minutes)
+    sess_col = getattr(db, "user_sessions", None)
+    if sess_col is not None:
+        try:
+            await sess_col.insert_one({
+                "jti": jti,
+                "user_id": str(user["_id"]),
+                "user_name": str(user.get("full_name") or user.get("email") or ""),
+                "user_email": str(user.get("email") or ""),
+                "user_role": str(user.get("role") or "student"),
+                "ip_address": request.client.host if request.client else "",
+                "user_agent": (request.headers.get("user-agent") or "")[:200],
+                "created_at": now,
+                "expires_at": expires_at,
+                "revoked": False,
+            })
+        except Exception as exc:
+            logger.debug("Session record insert skipped (non-fatal): %s", exc)
+    token = create_access_token(
+        data={"sub": str(user["_id"]), "jti": jti},
+        expires_delta=timedelta(minutes=expire_minutes),
+    )
+    return token, expire_minutes * 60
 
 
 async def get_current_placement_officer(
@@ -226,6 +275,16 @@ async def register(
     """Register a new user. Returns a JWT on success."""
     _enforce_auth_rate_limit(request)
 
+    eff_cfg = await load_effective_settings_dict(db)
+    if not eff_cfg["platform"].get("student_registration_enabled", True):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="New student registrations are currently disabled by the administrator.",
+        )
+    pw_error = validate_password_against_policy(payload.password, eff_cfg["security"])
+    if pw_error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=pw_error)
+
     # Check if email already exists
     existing = await db.users.find_one({"email": payload.email.lower()})
     if existing:
@@ -268,13 +327,26 @@ async def register(
         "updated_at": now,
     })
 
-    access_token = create_access_token(data={"sub": user_id})
+    user_doc["_id"] = result.inserted_id
+    expire_mins = int(eff_cfg["security"].get("token_expire_minutes") or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token, expires_in = await _create_tracked_session(
+        db, user=user_doc, request=request, expire_minutes=expire_mins
+    )
+    await log_activity(
+        db,
+        action="user_registered",
+        module="auth",
+        description=f"New student account registered: {payload.email.lower()}.",
+        status="success",
+        user=user_doc,
+        ip_address=request.client.host if request.client else "",
+    )
     logger.info("✅ New user registered: %s", payload.email)
 
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        expires_in=expires_in,
     )
 
 
@@ -299,6 +371,41 @@ async def login(
     if not user:
         user = await db.users.find_one({"username": identifier})
 
+    eff_cfg = await load_effective_settings_dict(db)
+    sec_cfg = eff_cfg["security"]
+    max_attempts = int(sec_cfg.get("max_failed_login_attempts") or 5)
+    lockout_mins = int(sec_cfg.get("lockout_minutes") or 15)
+    login_col = getattr(db, "placement_login_activity", None)
+    if login_col is not None and max_attempts > 0 and lockout_mins > 0:
+        since_lock = datetime.now(timezone.utc) - timedelta(minutes=lockout_mins)
+        try:
+            recent_fails = 0
+            async for doc in login_col.find({"identifier": identifier, "status": "failed"}):
+                cdt = doc.get("created_at")
+                if isinstance(cdt, datetime):
+                    cdt_utc = cdt.astimezone(timezone.utc) if cdt.tzinfo else cdt.replace(tzinfo=timezone.utc)
+                    if cdt_utc >= since_lock:
+                        recent_fails += 1
+            if recent_fails >= max_attempts:
+                await log_activity(
+                    db,
+                    action="account_locked",
+                    module="security",
+                    description=f"Login blocked due to {recent_fails} failed attempts in {lockout_mins}m for {identifier}.",
+                    status="failed",
+                    user=user,
+                    user_email=identifier,
+                    ip_address=request.client.host if request.client else "",
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=f"Account temporarily locked after repeated failed attempts. Try again in {lockout_mins} minute(s).",
+                )
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
     if not user or not verify_password(payload.password, user["hashed_password"]):
         try:
             from app.services.placement_settings_service import record_login_activity
@@ -313,6 +420,16 @@ async def login(
                 reason="Incorrect credentials",
                 ip_address=client_ip,
             )
+            await log_activity(
+                db,
+                action="login_failed",
+                module="auth",
+                description=f"Failed login attempt for {identifier}.",
+                status="failed",
+                user=user,
+                user_email=identifier,
+                ip_address=client_ip,
+            )
         except Exception:
             pass
         raise HTTPException(
@@ -324,8 +441,10 @@ async def login(
     if not user.get("is_active", True):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled.")
 
-    user_id = str(user["_id"])
-    access_token = create_access_token(data={"sub": user_id})
+    expire_mins = int(sec_cfg.get("token_expire_minutes") or settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    access_token, expires_in = await _create_tracked_session(
+        db, user=user, request=request, expire_minutes=expire_mins
+    )
     try:
         from app.services.placement_settings_service import record_login_activity
 
@@ -339,6 +458,15 @@ async def login(
             reason="Authenticated",
             ip_address=client_ip,
         )
+        await log_activity(
+            db,
+            action="login_success",
+            module="auth",
+            description="User signed in successfully.",
+            status="success",
+            user=user,
+            ip_address=client_ip,
+        )
     except Exception:
         pass
     logger.info("✅ User logged in: %s", identifier)
@@ -346,8 +474,39 @@ async def login(
     return TokenResponse(
         access_token=access_token,
         token_type="bearer",
-        expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        expires_in=expires_in,
     )
+
+
+# ── POST /logout ───────────────────────────────────────────────────────────────
+
+@router.post("/logout")
+async def logout(
+    request: Request,
+    current_user: dict = Depends(get_current_user),
+    db: AsyncIOMotorDatabase = Depends(get_database),
+):
+    """Revoke the current tracked JWT session (if present) and log the logout event."""
+    jti = current_user.get("_active_jti")
+    sess_col = getattr(db, "user_sessions", None)
+    if jti and sess_col is not None:
+        try:
+            await sess_col.update_one(
+                {"jti": str(jti)},
+                {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}},
+            )
+        except Exception:
+            pass
+    await log_activity(
+        db,
+        action="logout",
+        module="auth",
+        description="User signed out.",
+        status="success",
+        user=current_user,
+        ip_address=request.client.host if request.client else "",
+    )
+    return {"logged_out": True}
 
 
 # ── GET /me ────────────────────────────────────────────────────────────────────

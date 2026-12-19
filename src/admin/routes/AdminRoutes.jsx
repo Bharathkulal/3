@@ -8,7 +8,9 @@ const PlacementManagement = lazy(() => import('../pages/PlacementManagement'));
 const ResumeManagement = lazy(() => import('../pages/ResumeManagement'));
 const AIManagement = lazy(() => import('../pages/AIManagement'));
 const ReportsAnalytics = lazy(() => import('../pages/ReportsAnalytics'));
-const StagePlaceholderPage = lazy(() => import('../pages/StagePlaceholderPage'));
+const ActivityLogs = lazy(() => import('../pages/ActivityLogs'));
+const AdminSettings = lazy(() => import('../pages/Settings'));
+const AdminSecurity = lazy(() => import('../pages/Security'));
 
 export function isAdminUser(user) {
   if (!user) return false;
@@ -47,24 +49,9 @@ export function renderAdminRoutes(currentUser, onLogout) {
       <Route path="resumes" element={<ResumeManagement />} />
       <Route path="ai" element={<AIManagement />} />
       <Route path="analytics" element={<ReportsAnalytics />} />
-      <Route
-        path="activity-logs"
-        element={
-          <StagePlaceholderPage
-            title="Activity Logs"
-            description="Searchable platform-wide audit trails, security events, and login histories will be added in the next stage."
-          />
-        }
-      />
-      <Route
-        path="settings"
-        element={
-          <StagePlaceholderPage
-            title="Settings"
-            description="Global platform settings, feature flags, security policies, and notification preferences will be delivered in the next stage."
-          />
-        }
-      />
+      <Route path="activity-logs" element={<ActivityLogs />} />
+      <Route path="security" element={<AdminSecurity />} />
+      <Route path="settings" element={<AdminSettings />} />
     </Route>
   );
 }

@@ -296,4 +296,38 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         name="idx_admin_ai_config_key_unique",
     )
 
+    # ── Stage 4 System Control Collections ────────────────────────────
+    await _safe_create_index(
+        db.admin_activity_logs,
+        [("created_at", DESCENDING)],
+        name="idx_admin_act_logs_created",
+    )
+    await _safe_create_index(
+        db.admin_activity_logs,
+        [("module", ASCENDING), ("user_role", ASCENDING), ("status", ASCENDING)],
+        name="idx_admin_act_logs_filter",
+    )
+    await _safe_create_index(
+        db.admin_settings,
+        [("key", ASCENDING)],
+        unique=True,
+        name="idx_admin_settings_key_unique",
+    )
+    await _safe_create_index(
+        db.admin_settings_history,
+        [("created_at", DESCENDING)],
+        name="idx_admin_settings_hist_created",
+    )
+    await _safe_create_index(
+        db.user_sessions,
+        [("jti", ASCENDING)],
+        unique=True,
+        name="idx_user_sessions_jti_unique",
+    )
+    await _safe_create_index(
+        db.user_sessions,
+        [("user_id", ASCENDING), ("revoked", ASCENDING)],
+        name="idx_user_sessions_user_revoked",
+    )
+
     logger.info("✅ All database indexes created successfully.")
