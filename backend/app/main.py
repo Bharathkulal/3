@@ -18,7 +18,9 @@ from app.db import mongodb as mongodb_module
 from app.db.mongodb import connect_to_mongo, close_mongo_connection, get_database
 from app.db.indexes import create_indexes
 from app.api.v1.router import api_router
+from app.api.v1.endpoints.admin import router as admin_router
 from app.api.v1.endpoints.auth import ensure_test_placement_officer_account, ensure_test_user_account
+from app.services.ai_service import ai_gateway
 from app.api.v1.endpoints.applications import router as applications_router
 from app.api.v1.endpoints.placement import router as placement_router
 from app.api.v1.endpoints.placement_analytics import router as placement_analytics_router
@@ -43,6 +45,12 @@ async def lifespan(app: FastAPI):
     Runs on startup to initialize database connection and create indexes.
     Runs on shutdown to safely release connection pool.
     """
+    async def _persist_ai_event(event: dict) -> None:
+        if mongodb_module._db is not None:
+            await mongodb_module._db.ai_request_logs.insert_one(dict(event))
+
+    ai_gateway.set_event_sink(_persist_ai_event)
+
     logger.info("🚀 Starting BIMBA AI Backend...")
     try:
         await connect_to_mongo()
@@ -156,6 +164,7 @@ async def health_check(db: AsyncIOMotorDatabase = Depends(get_database)):
 
 # ── Mount API v1 Routers & Direct Placement / Applications Routers ──
 app.include_router(api_router)
+app.include_router(admin_router, prefix="/api")
 app.include_router(applications_router, prefix="/api")
 app.include_router(placement_settings_ep.users_router, prefix="/api")
 app.include_router(placement_settings_ep.roles_router, prefix="/api")

@@ -42,6 +42,7 @@ export async function fetchCurrentUser(accessToken) {
     username: profile.username || '',
     rawRole: profile.role || 'student',
     role: profile.role === 'student' ? 'Student Candidate' : profile.role,
+    isPlatformAdmin: Boolean(profile.is_platform_admin),
     collegeId: profile.college_id || '',
     collegeName: profile.college_name || '',
     avatar: (profile.full_name || profile.username || profile.email || 'U').charAt(0).toUpperCase(),

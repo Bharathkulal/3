@@ -198,6 +198,23 @@ async def get_current_placement_officer(
     return current_user
 
 
+async def get_current_admin(
+    current_user: dict = Depends(get_current_user),
+) -> dict:
+    """
+    Authorize ONLY platform administrators (`role == 'admin'`) or placement officers
+    explicitly granted platform admin access (`is_platform_admin == True`).
+    """
+    role = str(current_user.get("role") or "").strip().lower()
+    is_platform_admin = bool(current_user.get("is_platform_admin", False))
+    if role == "admin" or (role == "placement_officer" and is_platform_admin):
+        return current_user
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Access denied. Administrator authorization required.",
+    )
+
+
 # ── POST /register ─────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -345,6 +362,7 @@ async def get_me(current_user: dict = Depends(get_current_user)):
         email=current_user["email"],
         username=current_user.get("username"),
         role=current_user.get("role", "student"),
+        is_platform_admin=bool(current_user.get("is_platform_admin", False)),
         college_id=current_user.get("college_id"),
         college_name=current_user.get("college_name"),
         is_active=current_user.get("is_active", True),

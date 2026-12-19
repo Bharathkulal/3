@@ -17,7 +17,8 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timezone
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import httpx
 from app.core.config import settings
@@ -95,11 +96,102 @@ def extract_json_object(raw_text: str) -> Dict[str, Any]:
     raise ValueError("AI output did not contain a valid JSON object.")
 
 
+def sanitize_ai_error(message: str) -> str:
+    """Strip any accidental API keys, bearer tokens, or query secrets from error strings."""
+    cleaned = str(message or "").strip()
+    cleaned = re.sub(r"([?&](?:key|api_key|token|secret)=)[^&\s]+", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", r"\1[REDACTED]", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\b(?:AIza|gsk_|sk-or-v1-|sk-)[A-Za-z0-9\-_]{10,}\b", "[REDACTED]", cleaned)
+    return cleaned[:240]
+
+
 class AIGateway:
     """Orchestrates LLM calls across Gemini -> Groq -> OpenRouter."""
 
     def __init__(self, timeout_seconds: float = 30.0):
         self.timeout = timeout_seconds
+        self._event_sink: Optional[Callable[[Dict[str, Any]], Awaitable[None]]] = None
+        self._stats: Dict[str, Any] = {
+            "total_requests": 0,
+            "successful_requests": 0,
+            "failed_requests": 0,
+            "fallback_count": 0,
+            "last_provider": None,
+            "last_status": None,
+            "last_request_at": None,
+            "providers": {
+                "gemini": {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0},
+                "groq": {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0},
+                "openrouter": {"requests": 0, "successes": 0, "failures": 0, "total_latency_ms": 0},
+            },
+        }
+
+    def set_event_sink(self, sink: Optional[Callable[[Dict[str, Any]], Awaitable[None]]]) -> None:
+        """Attach an optional async callback to persist sanitized AI request telemetry."""
+        self._event_sink = sink
+
+    def get_configured_providers(self) -> List[Dict[str, Any]]:
+        """Return safe configuration flags (booleans & model IDs only — never keys)."""
+        return [
+            {
+                "id": "gemini",
+                "name": "Google Gemini",
+                "model": "gemini-2.5-flash",
+                "priority": 1,
+                "configured": _is_valid_key(settings.GEMINI_API_KEY),
+            },
+            {
+                "id": "groq",
+                "name": "Groq LPU",
+                "model": "openai/gpt-oss-120b",
+                "priority": 2,
+                "configured": _is_valid_key(settings.GROQ_API_KEY),
+            },
+            {
+                "id": "openrouter",
+                "name": "OpenRouter",
+                "model": "openrouter/free",
+                "priority": 3,
+                "configured": _is_valid_key(settings.OPENROUTER_API_KEY),
+            },
+        ]
+
+    def get_runtime_stats(self) -> Dict[str, Any]:
+        """Return a snapshot of in-memory runtime AI gateway telemetry."""
+        return {
+            **self._stats,
+            "providers": {k: dict(v) for k, v in self._stats["providers"].items()},
+        }
+
+    async def _emit_telemetry(self, event: Dict[str, Any]) -> None:
+        self._stats["total_requests"] += 1
+        self._stats["last_request_at"] = event.get("created_at")
+        self._stats["last_status"] = event.get("status")
+        if event.get("status") == "success":
+            self._stats["successful_requests"] += 1
+            self._stats["last_provider"] = event.get("provider")
+            if event.get("fallback_used"):
+                self._stats["fallback_count"] += 1
+        else:
+            self._stats["failed_requests"] += 1
+
+        for att in event.get("attempts") or []:
+            pname = str(att.get("provider") or "")
+            pstat = self._stats["providers"].get(pname)
+            if pstat is None:
+                continue
+            pstat["requests"] += 1
+            if att.get("status") == "success":
+                pstat["successes"] += 1
+                pstat["total_latency_ms"] += int(event.get("latency_ms") or 0)
+            else:
+                pstat["failures"] += 1
+
+        if self._event_sink is not None:
+            try:
+                await self._event_sink(event)
+            except Exception as sink_exc:
+                logger.debug("AI telemetry sink error (non-fatal): %s", sink_exc)
 
     async def _call_gemini(
         self,
@@ -263,15 +355,41 @@ class AIGateway:
                 if expect_json:
                     # Ensure JSON parses cleanly before accepting provider output
                     extract_json_object(result.text)
-                result.attempts = attempts + [{"provider": name, "status": "success"}]
+                final_attempts = attempts + [{"provider": name, "status": "success"}]
+                result.attempts = final_attempts
+                fallback_used = len(attempts) > 0
                 logger.info("AI Gateway succeeded via %s (%s ms)", name, result.latency_ms)
+                await self._emit_telemetry({
+                    "provider": name,
+                    "model": result.model,
+                    "status": "success",
+                    "latency_ms": int(result.latency_ms),
+                    "fallback_used": fallback_used,
+                    "attempt_count": len(final_attempts),
+                    "attempts": final_attempts,
+                    "error_reason": None,
+                    "expect_json": bool(expect_json),
+                    "created_at": datetime.now(timezone.utc),
+                })
                 return result
             except Exception as exc:
-                reason = str(exc)
+                reason = sanitize_ai_error(str(exc))
                 attempts.append({"provider": name, "status": "failed", "reason": reason})
                 logger.warning("AI Gateway provider '%s' failed: %s", name, reason)
                 continue
 
+        await self._emit_telemetry({
+            "provider": None,
+            "model": None,
+            "status": "failed",
+            "latency_ms": 0,
+            "fallback_used": len(attempts) > 1,
+            "attempt_count": len(attempts),
+            "attempts": attempts,
+            "error_reason": "All configured AI providers failed.",
+            "expect_json": bool(expect_json),
+            "created_at": datetime.now(timezone.utc),
+        })
         raise AIGatewayUnavailableError(
             "All AI Gateway providers (Gemini, Groq, OpenRouter) are unavailable or failed.",
             attempts=attempts,

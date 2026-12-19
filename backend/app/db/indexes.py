@@ -265,4 +265,16 @@ async def create_indexes(db: AsyncIOMotorDatabase) -> None:
         name="idx_login_act_college_created",
     )
 
+    # ── AI Gateway Telemetry Logs (Admin Portal) ──────────────────────
+    await _safe_create_index(
+        db.ai_request_logs,
+        [("created_at", DESCENDING)],
+        name="idx_ai_req_logs_created",
+    )
+    await _safe_create_index(
+        db.ai_request_logs,
+        [("provider", ASCENDING), ("status", ASCENDING)],
+        name="idx_ai_req_logs_provider_status",
+    )
+
     logger.info("✅ All database indexes created successfully.")

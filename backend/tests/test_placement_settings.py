@@ -395,7 +395,8 @@ async def test_settings_rbac_users_depts_years_security_and_audit(settings_env):
 
     dm = (await client.get("/api/placement/settings/data-management", headers=tpo_headers)).json()
     assert dm["database_status"] == "connected"
-    assert "placement_audit_logs" in dm["collection_counts"]
+    assert "companies" in dm["collection_counts"]
+    assert "placement_drives" in dm["collection_counts"]
 
     # Student CSV + XLSX exports
     assert "text/csv" in (await client.get("/api/placement/settings/data-management/export-students?format=csv", headers=tpo_headers)).headers["content-type"]

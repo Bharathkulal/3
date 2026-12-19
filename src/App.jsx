@@ -11,6 +11,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import LoadingScreen from './components/LoadingScreen';
 import StudentLayout from './components/StudentLayout';
 import { getSession, clearSession } from './config/authConfig';
+import { isAdminUser, renderAdminRoutes } from './admin/routes/AdminRoutes';
 
 const LandingPage = lazy(() => import('./LandingPage'));
 const LoginPage = lazy(() => import('./components/LoginPage'));
@@ -67,6 +68,9 @@ function StudentProtectedShell({ currentUser, onNavigate, onLogout, children }) 
   if (!currentUser) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
+  if (isAdminUser(currentUser)) {
+    return <Navigate to="/admin/dashboard" replace />;
+  }
   if (isPlacementOfficerUser(currentUser)) {
     return <Navigate to="/placement/dashboard" replace />;
   }
@@ -108,7 +112,9 @@ function AppRoutesShell() {
     const freshSession = getSession();
     setSession(freshSession);
     const activeUser = freshSession?.user || loggedInUser;
-    if (isPlacementOfficerUser(activeUser)) {
+    if (isAdminUser(activeUser)) {
+      navigateTo('/admin/dashboard');
+    } else if (isPlacementOfficerUser(activeUser)) {
       navigateTo('/placement/dashboard');
     } else {
       navigateTo('/home');
@@ -158,7 +164,9 @@ function AppRoutesShell() {
                 onNavigateToLogin={() =>
                   navigateTo(
                     currentUser
-                      ? isPlacementOfficerUser(currentUser)
+                      ? isAdminUser(currentUser)
+                        ? '/admin/dashboard'
+                        : isPlacementOfficerUser(currentUser)
                         ? '/placement/dashboard'
                         : '/home'
                       : '/login'
@@ -166,7 +174,11 @@ function AppRoutesShell() {
                 }
                 onNavigateToDashboard={() =>
                   navigateTo(
-                    isPlacementOfficerUser(currentUser) ? '/placement/dashboard' : '/home'
+                    isAdminUser(currentUser)
+                      ? '/admin/dashboard'
+                      : isPlacementOfficerUser(currentUser)
+                      ? '/placement/dashboard'
+                      : '/home'
                   )
                 }
               />
@@ -328,6 +340,9 @@ function AppRoutesShell() {
             <Route path="announcements" element={<PlacementAnnouncementsPage />} />
             <Route path="announcements/:announcementId" element={<PlacementAnnouncementDetailPage />} />
           </Route>
+
+          {/* Admin Portal (Nested React Router Routes under /admin) */}
+          {renderAdminRoutes(currentUser, handleLogout)}
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
